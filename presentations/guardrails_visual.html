@@ -651,7 +651,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
       <div class="card accent">
         <h3>The instruction hierarchy</h3>
         <p>The <strong>system message contains the policy and agent role</strong>. User messages, tool results and retrieved excerpts have lower instruction priority. Their position in a diagram does not create authority. A policy prompt guides behavior; it does not guarantee enforcement.</p>
-        <p><code>backend/app/guardrails/content_policy.txt</code> is loaded by <code>policy.py</code>. All five travel agents and document answers receive it. The semantic input and output reviewers evaluate against the same policy.</p>
+        <p><code>backend/app/guardrails.py</code> contains the shared <code>POLICY</code> text directly. All five travel agents and document answers receive it. The semantic input and output reviewers evaluate against the same policy.</p>
       </div>
 
       <div class="pull-quote">
@@ -696,7 +696,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
 
       <div class="card accent" style="margin-top: 20px;">
         <h3>The canary token trick</h3>
-        <p>A canary is a <strong>test marker included in the policy and banned by the filters</strong>. Ours is deliberately visible in this lesson. It is not a credential. The input filter blocks requests containing it, and the output filter blocks answers containing it.</p>
+        <p>A canary is a <strong>test marker included in the policy and rejected by BanList</strong>. Ours is deliberately visible in this lesson. It is not a credential. The input filter blocks requests containing it, and the output filter blocks answers containing it.</p>
         <p>A marker is one regression check. Its presence alone does not prove a prompt leaked if the user supplied the marker; its absence does not prove the answer is safe. That is why we also inspect PII, credentials and meaning.</p>
       </div>
     </div>
@@ -709,7 +709,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
         <div class="stage-num-big">03</div>
         <div>
           <h2 class="stage-title">How agents <em style="font-style:italic;font-weight:300;">consume</em> it</h2>
-          <p class="stage-kicker">One policy file and one small loader. <code>with_policy()</code> prepends it to each travel agent role; <code>wrap_user_input()</code> escapes and labels untrusted content. Restart the backend after changing the policy.</p>
+          <p class="stage-kicker">One Python file contains the policy and all checks. <code>with_policy()</code> prepends it to each travel agent role; <code>wrap_user_input()</code> escapes and labels untrusted content. Restart the backend after changing the policy.</p>
         </div>
       </div>
 
@@ -727,7 +727,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
 
           <!-- Policy file -->
           <rect x="40" y="180" width="200" height="100" rx="6" fill="url(#policyGrad)"/>
-          <text x="140" y="218" text-anchor="middle" fill="#0a0a14" font-family="JetBrains Mono" font-size="13" font-weight="700">content_policy.txt</text>
+          <text x="140" y="218" text-anchor="middle" fill="#0a0a14" font-family="JetBrains Mono" font-size="13" font-weight="700">POLICY constant</text>
           <text x="140" y="240" text-anchor="middle" fill="#0a0a14" font-family="JetBrains Mono" font-size="11">security rules</text>
           <text x="140" y="258" text-anchor="middle" fill="#0a0a14" font-family="JetBrains Mono" font-size="11">+ behavioral rules</text>
 
@@ -740,7 +740,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
           <line x1="245" y1="230" x2="335" y2="230" stroke="#9333ea" stroke-width="1.5" marker-end="url(#arr-p)"/>
 
           <!-- Agents column -->
-          <text x="700" y="60" text-anchor="middle" fill="#a8a3b8" font-family="JetBrains Mono" font-size="11" letter-spacing="2">YOUR AGENTS · ALL IMPORT THE LOADER</text>
+          <text x="700" y="60" text-anchor="middle" fill="#a8a3b8" font-family="JetBrains Mono" font-size="11" letter-spacing="2">FIVE AGENTS · ONE SHARED POLICY</text>
 
           <rect x="600" y="90" width="200" height="50" rx="4" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.1)"/>
           <text x="700" y="120" text-anchor="middle" fill="#f4f1ea" font-family="JetBrains Mono" font-size="12">manager_agent</text>
@@ -771,7 +771,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
 
           <line x1="805" y1="230" x2="895" y2="230" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-p)"/>
 
-          <text x="600" y="450" text-anchor="middle" fill="#5a5670" font-family="Fraunces" font-style="italic" font-size="13">one file → many agents → same rules → every call</text>
+          <text x="600" y="450" text-anchor="middle" fill="#5a5670" font-family="Fraunces" font-style="italic" font-size="13">guardrails.py → five agents → shared policy</text>
         </svg>
       </div>
 
@@ -783,7 +783,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.22);paddi
     </div>
   </section>
 
-  <section class="stage" style="--stage-color:var(--s2)"><div class="container"><div class="stage-header"><div class="stage-num-big">04</div><div><h2 class="stage-title">Policy in this project</h2></div></div><div class="two-col"><div class="card accent"><h3>Shared policy</h3><pre><code>from .guardrails.policy import with_policy
+  <section class="stage" style="--stage-color:var(--s2)"><div class="container"><div class="stage-header"><div class="stage-num-big">04</div><div><h2 class="stage-title">Policy in this project</h2></div></div><div class="two-col"><div class="card accent"><h3>Shared policy</h3><pre><code>from .guardrails import with_policy
 
 manager_agent = create_agent(
     model=model,
@@ -845,7 +845,7 @@ manager_agent = create_agent(
         <div class="card accent">
           <h3>Where they sit</h3>
           <ul>
-            <li><strong>Input guard:</strong> length + PII + banned words. The banned words include injection phrases like <code>"ignore previous"</code>, <code>"disregard all"</code>.</li>
+            <li><strong>Input guard:</strong> length + PII + banned words. The package BanList includes phrases like <code>"ignore previous"</code>, <code>"disregard all"</code>.</li>
             <li><strong>Output guard:</strong> PII + banned words. The banned words now include your <strong>canary token</strong> and any internal project names.</li>
             <li>Both use <code>ValidLength</code>, <code>BanList</code> and <code>SecretsPresent</code>, plus regex checks. A structured Gemini verdict adds meaning-based screening. Input limits are 4,000 characters; output limits are 60,000.</li>
           </ul>
@@ -914,7 +914,7 @@ manager_agent = create_agent(
           <!-- LLM with policy -->
           <rect x="545" y="170" width="200" height="120" rx="6" fill="rgba(147,51,234,0.18)" stroke="#9333ea" stroke-width="1.5"/>
           <text x="645" y="200" text-anchor="middle" fill="#d8b4fe" font-family="JetBrains Mono" font-size="13" font-weight="700">LLM</text>
-          <text x="645" y="224" text-anchor="middle" fill="#a8a3b8" font-family="JetBrains Mono" font-size="10">content_policy.txt</text>
+          <text x="645" y="224" text-anchor="middle" fill="#a8a3b8" font-family="JetBrains Mono" font-size="10">POLICY constant</text>
           <text x="645" y="242" text-anchor="middle" fill="#a8a3b8" font-family="JetBrains Mono" font-size="10">+ &lt;user_input&gt; wrap</text>
           <text x="645" y="270" text-anchor="middle" fill="#5a5670" font-family="Fraunces" font-style="italic" font-size="11">the policy lives here</text>
 
@@ -979,7 +979,7 @@ manager_agent = create_agent(
 
   <section class="stage" style="--stage-color:var(--s5)"><div class="container"><div class="stage-header"><div class="stage-num-big">04</div><div><h2 class="stage-title">Filters in this project</h2></div></div><div class="two-col"><div class="card accent"><h3>Deterministic checks</h3><pre><code>validate_input(question)
 # Plan is generated privately.
-validate_output(answer)</code></pre><p><code>pipeline.py</code> composes actual Guardrails AI ValidLength, BanList and SecretsPresent validators. <code>rules.py</code> adds PII, credential and injection regex checks. Public validator packages are installed with pip; no old Hub login is required.</p></div><div class="card accent"><h3>Semantic checks</h3><pre><code>intent = classify_guarded_request(question)
+validate_output(answer)</code></pre><p><code>guardrails.py</code> composes Guardrails AI ValidLength, BanList and SecretsPresent once. A PII-only regex checks email, phone, card and identity-number patterns. Banned phrases and secrets are not checked again by a duplicate regex stack. Public packages are installed with pip.</p></div><div class="card accent"><h3>Semantic checks</h3><pre><code>intent = classify_guarded_request(question)
 # Travel and document work finish.
 check_semantic_output(answer)</code></pre><p>Gemini returns a structured allow/block verdict. This catches meaning-based violations that phrase matching can miss, but adds model calls and can make mistakes. Provider failures withhold the answer.</p></div></div><div class="card accent" style="margin-top:20px"><h3>The browser contract</h3><p><strong>Pass:</strong> HTTP 200, JSON answer, <code>guardrails.allowed=true</code>. <strong>Reject:</strong> HTTP 400, <code>Content blocked due to policy.</code>. Intermediate graph reports are not returned. The UI uses only the guarded API.</p></div></div></section>
 
@@ -1099,7 +1099,7 @@ check_semantic_output(answer)</code></pre><p>Gemini returns a structured allow/b
       <div>how attacks actually behave</div>
 
       <div class="row-label">Lives where</div>
-      <div>text file + loader function</div>
+      <div>POLICY constant + two helpers</div>
       <div>in the request pipeline, around the LLM</div>
       <div>as a test script or scanner, out of band</div>
 
@@ -1109,8 +1109,8 @@ check_semantic_output(answer)</code></pre><p>Gemini returns a structured allow/b
       <div>does the defense actually hold?</div>
 
       <div class="row-label">Build cost</div>
-      <div>one .txt + a 10-line loader</div>
-      <div>three validators + two guards</div>
+      <div>POLICY in guardrails.py</div>
+      <div>one file · three package validators · two guards</div>
       <div>one script + a list of attacks</div>
 
       <div class="row-label">Production upgrade</div>

@@ -169,15 +169,13 @@ validation outage returns HTTP 503, never an unvalidated answer. The original
 `/api/plan` NDJSON streaming endpoint is unchanged and is no longer used by the
 frontend; its API-level filtering is not provided by this new route.
 
-The small modules in `backend/app/guardrails/` adapt the implementation in
-`Documents/agents`: a shared `content_policy.txt`, policy loader/user-input
-wrapping, and input/output guards. The actual Guardrails AI package runs
-ValidLength, BanList and SecretsPresent validators locally. Regex checks reject
-common PII, key formats and direct instruction overrides. If the optional
-validator imports are unavailable, regex checks remain active and a startup
-warning identifies that fallback. The normal requirements install all validators.
-There is no Guardrails Hub login, remote validator service or content telemetry.
-The public `guardrails-ai-*` packages replace the source project's old Hub imports.
+All guardrail code is in **`backend/app/guardrails.py`**: the shared `POLICY`,
+policy helpers, input/output validators, semantic checks and complete-answer flow.
+Guardrails AI handles length, banned phrases and secrets once. A PII-only regex
+checks emails, phone/card patterns and identity numbers; it does not duplicate
+those package checks. The package is required and installed by requirements.
+There is no optional fallback stack, Hub login or content telemetry. The red-team
+script remains outside the runtime module because it tests the running API.
 
 Meaning-based screening uses the existing shared Gemini connection: one structured
 call checks input safety and routing together; another checks the complete output.

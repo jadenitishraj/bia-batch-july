@@ -2,13 +2,16 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from app.guardrails.pipeline import input_guard, validate_input, validate_output
-from app.guardrails.rules import BLOCK_MESSAGE, PolicyBlocked
-from app.guardrails.semantic import (
+from app.guardrails import (
+    BLOCK_MESSAGE,
+    PolicyBlocked,
     SafeIntent,
     SafetyVerdict,
     check_semantic_output,
     classify_guarded_request,
+    input_guard,
+    validate_input,
+    validate_output,
 )
 from app.main import app
 from fastapi.testclient import TestClient
@@ -17,8 +20,8 @@ from fastapi.testclient import TestClient
 class GuardrailTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.route = patch('app.guardrails.service.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
-        self.output = patch('app.guardrails.service.check_semantic_output')
+        self.route = patch('app.guardrails.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
+        self.output = patch('app.guardrails.check_semantic_output')
         self.route_mock = self.route.start()
         self.output_mock = self.output.start()
         self.addCleanup(self.route.stop)
@@ -67,7 +70,7 @@ class GuardrailTests(unittest.TestCase):
 
     def test_mixed_answer_checked_as_a_whole(self):
         self.route_mock.return_value = SafeIntent(allowed=True, travel=True, documents=True)
-        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Trip plan'}), patch('app.guardrails.service.answer_documents', return_value={'answer': 'Document fact', 'context': 'Private context'}):
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Trip plan'}), patch('app.document_answers.answer_documents', return_value={'answer': 'Document fact', 'context': 'Private context'}):
             r = self.client.post('/api/plan/guarded', json={'request': 'Plan with my documents'})
         expected = 'Trip plan\n\n---\n\n## From your documents\n\nDocument fact'
         self.assertEqual(r.json()['answer'], expected)
@@ -82,7 +85,7 @@ class GuardrailTests(unittest.TestCase):
         self.assertNotIn('secret provider payload', r.text)
 
     def test_real_semantic_functions_use_structured_verdicts(self):
-        with patch('app.guardrails.semantic.model') as model:
+        with patch('app.guardrails.model') as model:
             call = model.with_structured_output.return_value.invoke
             call.return_value = SafeIntent(allowed=False, travel=False, documents=False)
             with self.assertRaises(PolicyBlocked): classify_guarded_request('A paraphrased bypass')
