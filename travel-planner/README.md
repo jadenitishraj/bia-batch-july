@@ -56,7 +56,7 @@ Three small pieces, without provider factories or per-agent gateway labels:
    Ordinary planning now produces nested graph/model/tool spans; there is no
    separate synthetic endpoint. Set `LANGSMITH_HIDE_INPUTS=false` and
    `LANGSMITH_HIDE_OUTPUTS=false` so new teaching traces show prompts and answers.
-   Metadata hiding stays enabled. Restart after configuration changes; previously
+   Restart after configuration changes; previously
    omitted trace bodies are not restored. Each decorated step is nested beneath
    the LangGraph workflow and shares its trace ID. No stream wrapper is needed.
 3. **Grafana — `logger.py` and `metrics.py`.** Import the shared `logger` and write
