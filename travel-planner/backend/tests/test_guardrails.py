@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 class GuardrailTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.route = patch('app.main.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
-        self.output = patch('app.main.check_semantic_output')
+        self.route = patch('app.guardrails.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
+        self.output = patch('app.guardrails.check_semantic_output')
         self.route_mock = self.route.start()
         self.output_mock = self.output.start()
         self.addCleanup(self.route.stop)

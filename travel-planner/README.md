@@ -171,8 +171,10 @@ frontend; its API-level filtering is not provided by this new route.
 
 All guardrail code is in **`backend/app/guardrails.py`**: the shared `POLICY`,
 policy helpers, input/output validators and semantic checks. The synchronous API
-handler in `main.py` explicitly calls input checks, `create_plan()`, then output
-checks before returning the answer. `planning.py` only generates the answer.
+handler in `main.py` explicitly calls `validate_input()`, `create_plan()`, then
+`validate_output()` before returning the answer. Each validation function includes
+both deterministic and semantic checks. Input validation returns the request and
+its routing decision together, so planning needs no extra classification call. `planning.py` only generates the answer.
 FastAPI handles worker-thread execution automatically for this regular endpoint;
 there is no explicit thread-pool helper in the guarded route.
 Guardrails AI handles length, banned phrases and secrets once. A PII-only regex

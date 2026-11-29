@@ -4,7 +4,8 @@ import os
 from .guardrails import GREETING_ANSWER
 
 
-def create_plan(question, intent):
+def create_plan(validated_request):
+    question, intent = validated_request
     if not intent.travel and not intent.documents:
         return GREETING_ANSWER
     if not (os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY')):
