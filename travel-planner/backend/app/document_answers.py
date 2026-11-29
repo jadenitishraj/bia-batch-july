@@ -1,5 +1,5 @@
 """Request routing and document answers; no changes to notebook or RAG internals."""
-from .guardrails.policy import POLICY, wrap_user_input
+from .guardrails import POLICY, wrap_user_input
 from pydantic import BaseModel, Field
 from .models import model
 from .documents import retrieve

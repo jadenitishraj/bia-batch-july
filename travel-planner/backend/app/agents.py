@@ -1,4 +1,4 @@
-from .guardrails.policy import with_policy, wrap_user_input
+from .guardrails import with_policy, wrap_user_input
 from .registry import TOOL_REGISTRY
 from .models import model
 from langchain.agents import create_agent

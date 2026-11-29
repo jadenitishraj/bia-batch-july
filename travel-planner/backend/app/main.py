@@ -14,8 +14,7 @@ from starlette.concurrency import run_in_threadpool
 load_dotenv(Path(__file__).resolve().parents[2] / '.env')
 from .logger import logger
 from .metrics import setup_metrics
-from .guardrails.rules import PolicyBlocked, BLOCK_MESSAGE
-from .guardrails.service import guarded_plan
+from .guardrails import BLOCK_MESSAGE, PolicyBlocked, guarded_plan
 app = FastAPI(title='Travel Planner')
 setup_metrics(app)
 from .documents import router as documents_router
