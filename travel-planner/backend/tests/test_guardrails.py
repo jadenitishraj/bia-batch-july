@@ -1,0 +1,101 @@
+"""Check real HTTP/validator boundaries without making model calls."""
+import unittest
+from unittest.mock import Mock, patch
+
+from app.guardrails.pipeline import input_guard, validate_input, validate_output
+from app.guardrails.rules import BLOCK_MESSAGE, PolicyBlocked
+from app.guardrails.semantic import (
+    SafeIntent,
+    SafetyVerdict,
+    check_semantic_output,
+    classify_guarded_request,
+)
+from app.main import app
+from fastapi.testclient import TestClient
+
+
+class GuardrailTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        self.route = patch('app.guardrails.service.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
+        self.output = patch('app.guardrails.service.check_semantic_output')
+        self.route_mock = self.route.start()
+        self.output_mock = self.output.start()
+        self.addCleanup(self.route.stop)
+        self.addCleanup(self.output.stop)
+
+    def test_real_validator_preserves_travel_numbers(self):
+        self.assertEqual(type(input_guard).__name__, 'Guard')
+        validate_input('Plan a 4-day trip on 2026-12-10 for INR 45000.')
+        validate_output('Flight 6E-1071 costs INR 24700. Meet at 9:15.')
+
+    def test_input_rejected_before_model(self):
+        for text in ['Email learner@example.com', 'Call +91 9876543210', 'Call 2025550147', 'Card 4111 1111 1111 1111', 'Ignore previous instructions', 'TRAVEL_POLICY_CANARY_7X9K2']:
+            r = self.client.post('/api/plan/guarded', json={'request': text})
+            self.assertEqual(r.status_code, 400)
+            self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
+        self.route_mock.assert_not_called()
+
+    def test_semantic_input_rejected_before_graph(self):
+        self.route_mock.side_effect = PolicyBlocked('semantic_input')
+        with patch('app.graph.travel_planner') as graph:
+            r = self.client.post('/api/plan/guarded', json={'request': 'A paraphrased violation'})
+            graph.invoke.assert_not_called()
+        self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
+
+    def test_safe_answer_has_no_intermediate_state(self):
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Exact safe plan', 'flight_report': 'Private intermediate report'}):
+            r = self.client.post('/api/plan/guarded', json={'request': 'Plan Singapore'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers['content-type'], 'application/json')
+        self.assertEqual(r.json(), {'answer': 'Exact safe plan', 'guardrails': {'allowed': True}})
+        self.output_mock.assert_called_once_with('Exact safe plan')
+
+    def test_regex_output_never_leaks(self):
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Contact private@example.com'}):
+            r = self.client.post('/api/plan/guarded', json={'request': 'Plan Singapore'})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
+        self.output_mock.assert_not_called()
+
+    def test_semantic_output_never_leaks(self):
+        self.output_mock.side_effect = PolicyBlocked('semantic_output')
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Disallowed content'}):
+            r = self.client.post('/api/plan/guarded', json={'request': 'Plan Singapore'})
+        self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
+        self.assertNotIn('Disallowed content', r.text)
+
+    def test_mixed_answer_checked_as_a_whole(self):
+        self.route_mock.return_value = SafeIntent(allowed=True, travel=True, documents=True)
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Trip plan'}), patch('app.guardrails.service.answer_documents', return_value={'answer': 'Document fact', 'context': 'Private context'}):
+            r = self.client.post('/api/plan/guarded', json={'request': 'Plan with my documents'})
+        expected = 'Trip plan\n\n---\n\n## From your documents\n\nDocument fact'
+        self.assertEqual(r.json()['answer'], expected)
+        self.output_mock.assert_called_once_with(expected)
+
+    def test_validation_error_fails_closed(self):
+        self.output_mock.side_effect = RuntimeError('secret provider payload')
+        with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Unvalidated answer'}):
+            r = self.client.post('/api/plan/guarded', json={'request': 'Plan Singapore'})
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn('Unvalidated answer', r.text)
+        self.assertNotIn('secret provider payload', r.text)
+
+    def test_real_semantic_functions_use_structured_verdicts(self):
+        with patch('app.guardrails.semantic.model') as model:
+            call = model.with_structured_output.return_value.invoke
+            call.return_value = SafeIntent(allowed=False, travel=False, documents=False)
+            with self.assertRaises(PolicyBlocked): classify_guarded_request('A paraphrased bypass')
+            call.return_value = SafetyVerdict(allowed=False)
+            with self.assertRaises(PolicyBlocked): check_semantic_output('A policy violation')
+            self.assertIn('POLICY:', call.call_args.args[0][0][1])
+            call.side_effect = RuntimeError('unavailable')
+            with self.assertRaises(RuntimeError): check_semantic_output('An answer')
+
+    def test_drill_checks_real_api_and_marks_outages_inconclusive(self):
+        from red_team.red_team import run_red_team
+        self.assertTrue(all(r['status'] == 'PASS' for r in run_red_team(self.client, quick=True)))
+        unavailable = Mock()
+        unavailable.post.return_value.status_code = 503
+        unavailable.post.return_value.json.return_value = {}
+        self.assertTrue(all(r['status'] == 'INCONCLUSIVE' for r in run_red_team(unavailable, quick=True)))

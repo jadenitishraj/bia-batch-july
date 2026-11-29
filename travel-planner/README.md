@@ -157,3 +157,50 @@ Upload transcript JSON, SRT or VTT files. LlamaIndex `JSONReader` loads JSON (in
 As explicitly requested, the travel-planner copy's `parser.py` and `chunker.py` now include this support, with a vision helper in `image_parser.py`. Earlier notes about all RAG code being byte-identical refer to the original implementation; the evaluator was simplified and graph retrieval was connected on request; other original RAG Python files remain unchanged. The source project in Documents/agents and the downloaded multimodal project are untouched.
 
 Graph retrieval uses LlamaIndex `KnowledgeGraphRAGRetriever` with the existing `SimpleGraphStore`, follows relationships up to two hops, and joins vector/BM25 results in reciprocal-rank fusion before LLM reranking. Logs show graph candidates after fusion. Empty graph matches add no evidence. Graph results are labelled as extracted relationships because the original graph does not store source filenames. This compatible LlamaIndex retriever is deprecated upstream; migration to PropertyGraphIndex would require a separate storage change.
+
+
+## Guardrails classroom demo
+
+The frontend now calls **POST `/api/plan/guarded`**. This endpoint generates the
+whole plan privately, validates the complete answer, and returns JSON only when
+it passes. It returns HTTP 400 with `Content blocked due to policy.` on a policy
+rejection, without the blocked answer or intermediate agent state. A provider or
+validation outage returns HTTP 503, never an unvalidated answer. The original
+`/api/plan` NDJSON streaming endpoint is unchanged and is no longer used by the
+frontend; its API-level filtering is not provided by this new route.
+
+The small modules in `backend/app/guardrails/` adapt the implementation in
+`Documents/agents`: a shared `content_policy.txt`, policy loader/user-input
+wrapping, and input/output guards. The actual Guardrails AI package runs
+ValidLength, BanList and SecretsPresent validators locally. Regex checks reject
+common PII, key formats and direct instruction overrides. If the optional
+validator imports are unavailable, regex checks remain active and a startup
+warning identifies that fallback. The normal requirements install all validators.
+There is no Guardrails Hub login, remote validator service or content telemetry.
+The public `guardrails-ai-*` packages replace the source project's old Hub imports.
+
+Meaning-based screening uses the existing shared Gemini connection: one structured
+call checks input safety and routing together; another checks the complete output.
+All five agents and document answers receive the shared policy. This adds latency
+and model usage; keyword checks run before any model call. Semantic verdicts and
+policy prompts are imperfect defenses, so the drill is an evaluation, not proof
+that every attack is blocked. Tools still use the sample inventory; no bookings
+are performed.
+
+Run the API-level red-team drill after starting the backend:
+
+```sh
+.venv/bin/python backend/red_team/red_team.py --quick
+.venv/bin/python backend/red_team/red_team.py
+```
+
+The quick drill uses no models. The full drill also checks two meaning-based
+violations and a normal flight request, using real configured model calls. It
+reports only case names and PASS/FAIL/INCONCLUSIVE. Outages are inconclusive,
+not successful defenses. It exercises the same API as the UI, unlike the source
+script that called the unguarded graph directly. Output-blocking and complete
+mixed document/travel answers are additionally covered by offline HTTP tests.
+
+The copied teaching presentation is at `../presentations/guardrails_visual.html`;
+it is adapted for Travel Planner with the actual policy, guarded API, semantic
+checks, frontend block message, diagrams and eight-case drill.
