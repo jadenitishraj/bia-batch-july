@@ -1,10 +1,11 @@
+from .guardrails.policy import with_policy, wrap_user_input
 from .registry import TOOL_REGISTRY
 from .models import model
 from langchain.agents import create_agent
 
 def ask(agent, question: str) -> str:
     """Send a question to an agent and get its final answer back as plain text."""
-    reply = agent.invoke({"messages": [{"role": "user", "content": question}]})
+    reply = agent.invoke({"messages": [{"role": "user", "content": wrap_user_input(question)}]})
     return reply["messages"][-1].text
 
 
@@ -12,7 +13,7 @@ def ask(agent, question: str) -> str:
 manager_agent = create_agent(
     model=model,
     tools=[],
-    system_prompt=(
+    system_prompt=with_policy(
         "You are the manager of a travel planning team. "
         "You never search for travel data yourself. "
         "You read the request, decide who should work, and write the final plan. "
@@ -24,7 +25,7 @@ manager_agent = create_agent(
 flight_agent = create_agent(
     model=model,
     tools=TOOL_REGISTRY["flight_agent"],
-    system_prompt=(
+    system_prompt=with_policy(
         "You are the flight specialist. Use your tools to find real options. "
         "Never suggest a flight that did not come from a tool. "
         "Answer in exactly this shape:\n"
@@ -39,7 +40,7 @@ flight_agent = create_agent(
 hotel_agent = create_agent(
     model=model,
     tools=TOOL_REGISTRY["hotel_agent"],
-    system_prompt=(
+    system_prompt=with_policy(
         "You are the hotel specialist. Use your tools to find real options. "
         "Never suggest a hotel that did not come from a tool. "
         "Always check the total cost for the whole stay, not only the price per night. "
@@ -55,7 +56,7 @@ hotel_agent = create_agent(
 activity_agent = create_agent(
     model=model,
     tools=TOOL_REGISTRY["activity_agent"],
-    system_prompt=(
+    system_prompt=with_policy(
         "You are the activities specialist. Use your tools to find real places. "
         "Never suggest a place that did not come from a tool. "
         "Do not overload a day. Two or three activities plus one meal is enough. "
@@ -70,7 +71,7 @@ activity_agent = create_agent(
 critic_agent = create_agent(
     model=model,
     tools=TOOL_REGISTRY["critic_agent"],
-    system_prompt=(
+    system_prompt=with_policy(
         "You are a strict reviewer of travel plans. You do not rewrite the plan. "
         "You list problems only. "
         "Check four things: budget respected, days not overloaded, the traveller's stated "

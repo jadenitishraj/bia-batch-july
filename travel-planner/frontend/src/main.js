@@ -25,8 +25,6 @@ const examples = [
 let busy = false;
 let controller;
 let lastAnswer = '';
-const labels = {documents:'Finding answers in your documents',manager:'Understanding your trip', flight_agent:'Finding your flight', hotel_agent:'Finding your stay', activity_agent:'Planning your days', synthesis:'Putting it all together', critic:'Checking the details', revision:'Adding the finishing touches'};
-const names = {documents:'Document excerpts',manager:'Trip manager',flight_agent:'Flight specialist',hotel_agent:'Hotel specialist',activity_agent:'Activity specialist',synthesis:'First draft',critic:'Plan review',revision:'Final revision'};
 
 document.querySelector('#app').innerHTML = `
 <aside class="sidebar">
@@ -67,19 +65,6 @@ $('.new-trip').onclick=reset;
 document.querySelectorAll('.example').forEach(b=>b.onclick=()=>{if(busy)return; const example=examples[Number(b.dataset.example)]; $('#request').value=example[2]; $('#request').focus(); if(example[4])$('#composer').requestSubmit();});
 $('#request').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit();}});
 $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastAnswer);$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy plan',1800);}catch{$('#copy').textContent='Select the plan to copy';}};
-function receive(data) {
- if(data.type==='status')$('.working-label').textContent=data.message;
- if(data.type==='step') {
-  const row=document.createElement('div'); row.className='progress-step';
-  row.innerHTML=`<span>${icon('check')}</span><span>${labels[data.node] || 'Step completed'}</span>`; $('#progress').append(row);
-  const detail=document.createElement('details'); const summary=document.createElement('summary'); summary.textContent=names[data.node] || data.node; detail.append(summary);
-  const body=document.createElement('div');body.className='trace-body';
-  for(const [key,value] of Object.entries(data.state)) {const part=document.createElement('div');part.innerHTML=markdown(Array.isArray(value)?value.join(', '):String(value));body.append(part);}
-  detail.append(body);$('#trace-content').append(detail);$('#trace').hidden=false;
- }
- if(data.type==='result') {lastAnswer=data.answer;$('#answer').innerHTML=markdown(data.answer);$('.answer-actions').hidden=false;$('#progress').classList.add('complete');}
- if(data.type==='error') throw new Error(data.message);
-}
 $('#composer').onsubmit=async(e)=>{
  e.preventDefault(); if(busy)return; const request=$('#request').value.trim();if(!request){$('#request').focus();return;}
  $('#request').value='';
@@ -87,10 +72,14 @@ $('#composer').onsubmit=async(e)=>{
  $('.welcome').hidden=true;$('.inspiration').hidden=true;$('.team').hidden=true;$('#conversation').hidden=false;
  $('.request-bubble').textContent=request;$('#answer').innerHTML='';$('#progress').innerHTML='';$('#progress').classList.remove('complete');$('#trace-content').innerHTML='';$('#trace').hidden=true;$('#error').hidden=true;$('.answer-actions').hidden=true;lastAnswer='';setBusy(true);
  try {
-  const response=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request}),signal:controller.signal});
+  const response=await fetch('/api/plan/guarded',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request}),signal:controller.signal});
   if(!response.ok){const data=await response.json();throw new Error(typeof data.detail==='string'?data.detail:'Please check your trip request and try again.');}
-  const reader=response.body.getReader(); const decoder=new TextDecoder();let buffer='';
-  while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let line;while((line=buffer.indexOf('\n'))>=0){const text=buffer.slice(0,line);buffer=buffer.slice(line+1);if(text)receive(JSON.parse(text));}}
+  const data=await response.json();
+  if(data.guardrails?.allowed!==true || typeof data.answer!=='string')throw new Error('Content blocked due to policy.');
+  lastAnswer=data.answer;
+  $('#answer').innerHTML=markdown(lastAnswer);
+  $('.answer-actions').hidden=false;
+  $('#progress').classList.add('complete');
   if(!lastAnswer)throw new Error('The connection ended before your plan was ready. Please try again.');
  } catch(error){if(error.name!=='AbortError'){$('#error').textContent=error.message||'Unable to connect. Please try again.';$('#error').hidden=false;}}
  finally{if(controller===activeController){setBusy(false); $('#request').focus();}}
