@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Observability · LangSmith + Helicone + Grafana · A Visual Lesson</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,800;9..144,900&family=JetBrains+Mono:wght@400;500;700&family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg: #0a0a14;
+  --bg-2: #11111f;
+  --ink: #f4f1ea;
+  --ink-dim: #a8a3b8;
+  --ink-faint: #5a5670;
+
+  --s1: #4338ca;
+  --s2: #6d28d9;
+  --s3: #9333ea;
+  --s4: #c026d3;
+  --s5: #db2777;
+  --s6: #e11d48;
+  --s7: #ea580c;
+  --s8: #f59e0b;
+
+  --langsmith: #34d399;
+  --helicone: #fb923c;
+  --grafana: #60a5fa;
+  --vocab: #facc15;
+  --warn: #ef4444;
+
+  --card-bg: rgba(255,255,255,0.03);
+  --card-border: rgba(255,255,255,0.08);
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{
+  font-family: 'Inter Tight', sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.6;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse at top, rgba(67,56,202,0.18), transparent 50%),
+    radial-gradient(ellipse at bottom, rgba(234,88,12,0.10), transparent 50%);
+  background-attachment: fixed;
+}
+
+body::before{
+  content:'';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.4;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.container{
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 32px;
+  position: relative;
+  z-index: 2;
+}
+
+.display{
+  font-family: 'Fraunces', serif;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+.label{
+  font-family: 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.mono{font-family: 'JetBrains Mono', monospace;overflow-wrap:anywhere;}
+
+.hero{
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 80px 0 60px;
+  position: relative;
+}
+
+.hero .stage-num{
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-weight: 300;
+  font-size: 14px;
+  color: var(--ink-faint);
+  margin-bottom: 24px;
+}
+
+.hero h1{
+  font-size: clamp(48px, 9vw, 124px);
+  margin-bottom: 28px;
+  background: linear-gradient(135deg, var(--s1) 0%, var(--s4) 45%, var(--s7) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero h1 em{
+  font-style: italic;
+  font-weight: 300;
+  background: none;
+  -webkit-text-fill-color: var(--ink);
+  color: var(--ink);
+}
+
+.hero .sub{
+  font-size: clamp(18px, 2.2vw, 24px);
+  max-width: 760px;
+  color: var(--ink-dim);
+  margin-bottom: 40px;
+  font-weight: 300;
+}
+
+.stats{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  max-width: 980px;
+  margin-bottom: 32px;
+}
+
+.stat{
+  border-left: 2px solid var(--card-border);
+  padding-left: 16px;
+}
+
+.stat .num{
+  font-family: 'Fraunces', serif;
+  font-weight: 800;
+  font-size: 36px;
+  letter-spacing: -0.03em;
+}
+
+.jump-row{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.jump{
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  text-decoration: none;
+  color: var(--ink);
+  background: rgba(255,255,255,0.03);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.jump:hover{
+  transform: translateY(-2px);
+  background: rgba(255,255,255,0.06);
+}
+
+.jump.langsmith:hover{ border-color: rgba(52,211,153,0.5); }
+.jump.helicone:hover{ border-color: rgba(251,146,60,0.5); }
+.jump.grafana:hover{ border-color: rgba(96,165,250,0.5); }
+
+.scroll-hint{
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  animation: bob 2s ease-in-out infinite;
+}
+
+@keyframes bob{
+  0%,100%{ transform: translate(-50%, 0); }
+  50%{ transform: translate(-50%, 8px); }
+}
+
+.stage{
+  padding: 100px 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.stage-header{
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 24px;
+  margin-bottom: 56px;
+  align-items: start;
+}
+
+.stage-num-big{
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-weight: 300;
+  font-size: 64px;
+  line-height: 1;
+  background: var(--stage-color, var(--s1));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.stage-title{
+  font-family: 'Fraunces', serif;
+  font-weight: 800;
+  font-size: clamp(32px, 5vw, 56px);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin-bottom: 12px;
+}
+
+.stage-kicker{
+  font-size: 17px;
+  color: var(--ink-dim);
+  font-weight: 300;
+  max-width: 800px;
+}
+
+.grid-2,
+.grid-3,
+.grid-4{
+  display: grid;
+  gap: 24px;
+}
+
+.grid-2{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.card{
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 28px;
+  backdrop-filter: blur(10px);
+}
+
+.card.accent{
+  border-left: 3px solid var(--stage-color, var(--s1));
+}
+
+.card h3{
+  font-family: 'Fraunces', serif;
+  font-size: 28px;
+  line-height: 1.1;
+  margin-bottom: 14px;
+}
+
+.card p + p{ margin-top: 12px; }
+
+.small-title{
+  font-family: 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 11px;
+  color: var(--ink-dim);
+  margin-bottom: 12px;
+}
+
+.problem-strip{
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.chip{
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: rgba(255,255,255,0.04);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+
+.flow{
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.flow-step{
+  padding: 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: rgba(255,255,255,0.025);
+}
+
+.flow-step strong{
+  display: block;
+  font-family: 'Fraunces', serif;
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+
+.flow-arrow{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-faint);
+  font-size: 24px;
+}
+
+.vocab-card{
+  background: rgba(250,204,21,0.06);
+  border: 1px solid rgba(250,204,21,0.18);
+}
+
+.term{
+  padding: 18px 0;
+  border-top: 1px solid rgba(255,255,255,0.08);
+}
+
+.term:first-child{ border-top: 0; padding-top: 0; }
+
+.term-name{
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  color: var(--vocab);
+  margin-bottom: 8px;
+}
+
+.term p{
+  color: var(--ink-dim);
+}
+
+.term p strong{
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.compare{
+  overflow-x: auto;
+}
+
+table{
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 760px;
+}
+
+th, td{
+  padding: 16px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--card-border);
+  vertical-align: top;
+}
+
+th{
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.callout{
+  padding: 22px 24px;
+  border-left: 3px solid var(--stage-color, var(--s1));
+  background: rgba(255,255,255,0.03);
+  border-radius: 6px;
+}
+
+.callout strong{
+  font-family: 'Fraunces', serif;
+  font-size: 28px;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.project-map{
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 24px;
+}
+
+.path{
+  overflow-wrap:anywhere;
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: rgba(255,255,255,0.02);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.foot{
+  padding: 80px 0 100px;
+  color: var(--ink-faint);
+  font-size: 14px;
+}
+
+@media (max-width: 980px){
+  .stats,
+  .problem-strip,
+  .grid-3,
+  .grid-4,
+  .flow,
+  .project-map{
+    grid-template-columns: 1fr;
+  }
+
+  .grid-2{
+    grid-template-columns: 1fr;
+  }
+
+  .flow-arrow{
+    display: none;
+  }
+
+  .stage-header{
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 720px){
+  .container{ padding: 0 20px; }
+  .stats{ grid-template-columns: repeat(2, 1fr); }
+  .hero{ min-height: auto; padding-top: 110px; }
+}
+
+/* Classroom diagrams and short, copyable examples. */
+.lesson-block{margin:48px 0 0;padding-top:32px;border-top:1px solid var(--card-border)}
+.lesson-block h3{font-family:'Fraunces',serif;font-size:clamp(26px,3vw,40px);line-height:1.15;margin:0 0 18px}
+.lesson-block h4{font-size:18px;margin:20px 0 10px}
+.lesson-block p{color:var(--ink-dim);line-height:1.7;margin-bottom:16px}
+.lesson-block pre{margin:16px 0 24px;padding:22px;border:1px solid var(--card-border);border-radius:8px;background:#0b0d13;overflow-x:auto;font:14px/1.7 'JetBrains Mono',monospace;color:#e5edf7;white-space:pre-wrap;overflow-wrap:anywhere}
+.lesson-block table{width:100%;border-collapse:collapse;margin:18px 0 28px;font-size:16px}
+.lesson-block th,.lesson-block td{padding:16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--card-border);line-height:1.6}
+.lesson-block th{color:var(--ink);font-weight:600}.lesson-block td{color:var(--ink-dim)}
+.diagram{padding:28px;border:1px solid var(--card-border);border-radius:10px;background:rgba(255,255,255,.025);margin:24px 0}
+.diagram .rail{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.diagram .box{padding:18px 20px;border:1px solid var(--s5);border-radius:7px;text-align:center;flex:1;min-width:150px;color:var(--ink);background:rgba(255,255,255,.035)}
+.diagram .box small{display:block;color:var(--ink-dim);font:12px/1.6 'JetBrains Mono',monospace;margin-top:7px}
+.diagram .box.green{border-color:#10b981}.diagram .box.orange{border-color:#f97316}.diagram .box.blue{border-color:#3b82f6}
+.diagram .arrow{font-size:25px;color:var(--ink-faint);padding:3px}
+.diagram .down{text-align:center;color:var(--ink-faint);font-size:25px;line-height:1.2;padding:12px}
+.diagram .caption{font-size:14px;text-align:center;margin:18px 0 0;color:var(--ink-dim)}
+.diagram .trace-frame{border:1px dashed #10b981;border-radius:9px;padding:22px}
+.diagram .trace-label{font:12px 'JetBrains Mono',monospace;color:#6ee7b7;letter-spacing:.08em;margin:0 0 20px;text-transform:uppercase}
+.example-note{border-left:3px solid var(--langsmith);padding:12px 18px;background:rgba(16,185,129,.06);margin:20px 0}
+.source-links{font-size:13px;color:var(--ink-faint);margin-top:25px!important}.source-links a{color:var(--ink-dim)}
+.dashboard-link{display:inline-block;padding:14px 20px;border:1px solid #f97316;border-radius:6px;text-decoration:none;color:var(--ink);font-weight:600;margin:8px 0 22px}
+@media(max-width:700px){.diagram{padding:16px}.diagram .box{min-width:100%;flex:auto}.diagram .arrow{transform:rotate(90deg)}.lesson-block table{font-size:14px}.lesson-block th,.lesson-block td{padding:10px 7px}}
+
+</style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <div class="stage-num">BIA July · Travel Planner</div>
+      <h1 class="display">Observability.<br><em>How do you see<br>an AI system work?</em></h1>
+      <p class="sub">
+        Once you have multiple agents, tool calls, API requests, and LLM bills, the hard part is no longer only
+        <em>building</em> the system. The hard part is <em>seeing</em> it clearly. This page explains the three lenses used in this project:
+        <span style="color:var(--langsmith)">LangSmith</span>,
+        <span style="color:var(--helicone)">Helicone</span>, and
+        <span style="color:var(--grafana)">Grafana</span>.
+      </p>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="num">3</div>
+          <div class="label">tools, not replacements</div>
+        </div>
+        <div class="stat">
+          <div class="num">1</div>
+          <div class="label">system, viewed from different angles</div>
+        </div>
+        <div class="stat">
+          <div class="num">logs</div>
+          <div class="label">what happened</div>
+        </div>
+        <div class="stat">
+          <div class="num">traces</div>
+          <div class="label">how it unfolded</div>
+        </div>
+      </div>
+
+      <div class="jump-row">
+        <a class="jump langsmith" href="#langsmith">LangSmith</a>
+        <a class="jump helicone" href="#helicone">Helicone</a>
+        <a class="jump grafana" href="#grafana">Grafana</a>
+        <a class="jump" href="#compare">Compare Them</a>
+      </div>
+
+      <div class="scroll-hint">Scroll</div>
+    </section>
+
+    <section class="stage" style="--stage-color:linear-gradient(180deg,var(--s2),var(--s7));">
+      <div class="stage-header">
+        <div class="stage-num-big">01</div>
+        <div>
+          <h2 class="stage-title">The problem.</h2>
+          <p class="stage-kicker">
+            A student asks one question. Under the hood, many things happen: planning, searching, reading, writing,
+            critiquing, API calls, request logging, retries, timing, and cost. If something goes wrong, where do you look?
+          </p>
+        </div>
+      </div>
+
+      <div class="problem-strip">
+        <div class="card accent">
+          <div class="small-title">Without observability</div>
+          <h3>The system feels magical.</h3>
+          <p>You only see the final answer. If it is wrong, slow, or expensive, you are left guessing.</p>
+        </div>
+        <div class="card accent">
+          <div class="small-title">What students usually try first</div>
+          <h3>Just print everything.</h3>
+          <p>That works for tiny scripts. It breaks down once many components are active at the same time.</p>
+        </div>
+        <div class="card accent">
+          <div class="small-title">What observability gives you</div>
+          <h3>A way to inspect reality.</h3>
+          <p>Not one giant mess of text. Different views for workflow, LLM spending, and system health.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage" style="--stage-color:linear-gradient(180deg,var(--s1),var(--s5));">
+      <div class="stage-header">
+        <div class="stage-num-big">02</div>
+        <div>
+          <h2 class="stage-title">One request. Three lenses.</h2>
+          <p class="stage-kicker">
+            The same user request can be observed at different layers. That is why this project uses three tools instead of forcing one tool to do everything.
+          </p>
+        </div>
+      </div>
+
+      <div class="card accent" style="margin-bottom:24px">
+        <div class="flow">
+          <div class="flow-step">
+            <strong>User</strong>
+            A student sends one travel request.
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <strong>LangSmith</strong>
+            Shows the agent workflow and tool execution.
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <strong>Helicone</strong>
+            Shows model request status, latency, and token usage.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="chip">Question answered</div>
+          <h3>What did the agents do?</h3>
+          <p>Use LangSmith to inspect workflow steps, tool calls, and graph execution. A trace is an execution record, not access to a model’s private reasoning.</p>
+        </div>
+        <div class="card">
+          <div class="chip">Question answered</div>
+          <h3>Which LLM calls cost money?</h3>
+          <p>Use Helicone for model-call status, latency, tokens, and per-agent usage. Pricing and cache data depend on model support and configuration.</p>
+        </div>
+        <div class="card">
+          <div class="chip">Question answered</div>
+          <h3>Is the API healthy?</h3>
+          <p>Use Grafana when you want logs, metrics, request timings, and operational health.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="langsmith" class="stage" style="--stage-color:linear-gradient(180deg,#10b981,#34d399);">
+      <div class="stage-header">
+        <div class="stage-num-big">03</div>
+        <div>
+          <h2 class="stage-title">LangSmith.<br>See the workflow.</h2>
+          <p class="stage-kicker">
+            In this project, LangSmith is attached to the agents and tools. It is the place where students can inspect
+            the life of a run: manager, selected travel specialists, synthesis, critic, and revision.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px">
+        <div class="card accent">
+          <div class="small-title">What it is trying to solve</div>
+          <h3>Agent systems are hard to debug.</h3>
+          <p>If the final answer is weak, the real question is not just “what was the answer?” It is “which step failed?” Did the manager choose the right specialist? Did flight search find suitable options? Did the critic identify an inconsistent cost? LangSmith gives you that step-by-step picture.</p>
+        </div>
+        <div class="card accent">
+          <div class="small-title">How it is used here</div>
+          <h3>Traceable agents and tools.</h3>
+          <p>Each agent-step function in <span class="mono">nodes.py</span> has <span class="mono">@traceable</span>. LangGraph adds nested agent, model, and tool spans automatically. Enable tracing in the private configuration and keep inputs, outputs, and metadata hidden.</p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:24px">
+        <div class="card">
+          <div class="small-title">Students should notice</div>
+          <h3>Runs</h3>
+          <p>A <strong>run</strong> is one execution of something. One whole travel request is a big run. Inside it are smaller runs for agents and tools.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Students should notice</div>
+          <h3>Trace</h3>
+          <p>A <strong>trace</strong> is the full journey of one request. Think of it like a timeline plus a family tree: what happened, and which step created which child step.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Students should notice</div>
+          <h3>Metadata</h3>
+          <p><strong>Metadata</strong> is extra context attached to a run, like a demo label or environment. This classroom trace hides application metadata and does not send the user’s original question. It helps you filter and understand runs later.</p>
+        </div>
+      </div>
+
+      <div class="card vocab-card">
+        <div class="small-title">Vocabulary, in plain English</div>
+        <div class="term">
+          <div class="term-name">trace</div>
+          <p><strong>Meaning:</strong> a step-by-step record of a request moving through the system.</p>
+          <p><strong>Why it is used:</strong> because a final answer alone hides the path that produced it.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">run</div>
+          <p><strong>Meaning:</strong> one execution of a task, function, agent, or tool.</p>
+          <p><strong>Why it is used:</strong> because each part of the system needs to be inspectable on its own.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">tool call</div>
+          <p><strong>Meaning:</strong> when an agent uses an outside capability, like searching the sample flight data.</p>
+          <p><strong>Why it is used:</strong> because agents often fail due to bad tool usage, not just bad writing.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">evaluation</div>
+          <p><strong>Meaning:</strong> checking whether the system behaved well.</p>
+          <p><strong>Why it is used:</strong> because “it ran” is not the same as “it worked correctly.”</p>
+        </div>
+      </div>
+
+      <div class="lesson-block" id="langsmith-example">
+        <h3>One trip, many runs, one trace</h3>
+        <p>Imagine a request for flights, hotels and activities. The manager chooses those three specialists. Each function has its own run; the nested executions belong to the same LangGraph trace.</p>
+        <div class="diagram" role="img" aria-label="One workflow trace contains manager, selected parallel specialists, synthesis, critic and revision runs">
+          <div class="trace-frame"><div class="trace-label">One trace · example trip</div>
+            <div class="rail"><div class="box green">Manager<small>manager_node · own run ID</small></div></div>
+            <div class="down">↓ selected workers run in parallel</div>
+            <div class="rail"><div class="box green">Flights<small>flight_node → flight tool</small></div><div class="box green">Hotels<small>hotel_node → hotel tool</small></div><div class="box green">Activities<small>activity_node → activity tools</small></div></div>
+            <div class="down">↓ reports meet at synthesis</div>
+            <div class="rail"><div class="box green">Synthesis</div><div class="arrow">→</div><div class="box green">Critic</div><div class="arrow">→</div><div class="box green">Revision</div></div>
+          </div><p class="caption">Conceptual example, not a captured run. Only specialists selected by the manager execute.</p>
+        </div>
+        <h4>One decorator above each agent-step function</h4>
+<pre><code>from langsmith import traceable
+
+@traceable
+def flight_node(state):
+    logger.info(&quot;flight_node started&quot;)
+    report = ask(flight_agent, f&quot;Find flights for this trip.\n\n{state[&#x27;requirements&#x27;]}&quot;)
+    return {&quot;flight_report&quot;: report}</code></pre>
+        <p>This is the pattern used in <span class="mono">backend/app/nodes.py</span>. LangChain and LangGraph automatically trace their integrated model and tool calls when tracing is enabled. The existing HTTP stream sends events to the browser; it needs no tracing wrapper.</p>
+        <div class="example-note"><strong>Correlation:</strong> each run gets a distinct run ID, while nested runs share a trace ID. The SDK propagates context through the workflow. A label such as <span class="mono">name="Manager"</span> changes the display name, not the trace ID. This demo does not propagate that ID into Loki or Helicone.</div>
+        <h4>Which decorator, for which job?</h4>
+        <table><thead><tr><th>Decorator</th><th>Use it for</th><th>Travel example</th></tr></thead><tbody>
+          <tr><td><span class="mono">@traceable</span></td><td>Trace a Python function; default run type is chain.</td><td>Manager, synthesis, critic and revision functions.</td></tr>
+          <tr><td><span class="mono">@traceable(name="Flight search", run_type="tool")</span></td><td>Give a plain tool function an explicit name and type.</td><td>A custom flight lookup outside a framework integration. Our LangChain tools already receive tool spans.</td></tr>
+          <tr><td><span class="mono">@traceable(run_type="llm")</span></td><td>Trace a direct model-call function as an LLM run.</td><td>A raw SDK call. Our integrated Gemini client already supplies model spans.</td></tr>
+          <tr><td><span class="mono">@run_evaluator</span></td><td>Turn a scoring function into an evaluator.</td><td>Score whether a plan follows the requested budget. An evaluation helper, not ordinary workflow tracing.</td></tr>
+          <tr><td><span class="mono">@comparison_evaluator</span></td><td>Compare results from multiple runs.</td><td>Rank two itinerary versions. An evaluation helper; it is not configured in this demo.</td></tr>
+        </tbody></table>
+        <p>The variants above reuse the same tracing decorator. <span class="mono">trace</span> and <span class="mono">tracing_context</span> are context managers. <span class="mono">@tool</span> comes from LangChain; <span class="mono">@observe()</span> comes from Langfuse, a different product.</p>
+        <h4>A useful classroom debugging question</h4>
+        <p><strong>“Why does the final plan include a red-eye flight?”</strong> Inspect the manager's requirements, the flight tool execution and the critic step. Our privacy settings hide inputs and outputs, so timing and step structure are visible, while argument and answer text stay private. The sample travel data in the code can be inspected locally.</p>
+        <p class="source-links">Sources: <a href="https://docs.langchain.com/langsmith/annotate-code">LangSmith tracing</a> · <a href="https://reference.langchain.com/python/langsmith/evaluation/evaluator">Evaluator decorators</a> · <a href="https://langfuse.com/docs/observability/sdk/instrumentation">Langfuse observe</a></p>
+      </div>
+
+    </section>
+
+    <section id="helicone" class="stage" style="--stage-color:linear-gradient(180deg,#ea580c,#fb923c);">
+      <div class="stage-header">
+        <div class="stage-num-big">04</div>
+        <div>
+          <h2 class="stage-title">Helicone.<br>See the LLM traffic.</h2>
+          <p class="stage-kicker">
+            LangSmith tells you what the workflow did. Helicone tells you what happened specifically at the LLM API layer:
+            cost, speed, cache behavior, and request-level analytics.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px">
+        <div class="card accent">
+          <div class="small-title">What it is trying to solve</div>
+          <h3>LLM calls are expensive and easy to ignore.</h3>
+          <p>As soon as you have multiple agents, you no longer have one model call. You may have many. Some are fast, some are slow, some are repeated, and they consume provider quota and may cost money, depending on the account and model. Helicone makes those calls visible.</p>
+        </div>
+        <div class="card accent">
+          <div class="small-title">How it is used here</div>
+          <h3>A transparent proxy.</h3>
+          <p>One shared Gemini connection uses Helicone’s native Gemini proxy when its key is present. Without that key it calls Google directly. No per-agent labels or model factory functions are needed. The simplified proxy path is covered by offline SDK tool-call tests.</p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:24px">
+        <div class="card">
+          <div class="small-title">Core idea</div>
+          <h3>Proxy</h3>
+          <p>A <strong>proxy</strong> is a middle layer. Instead of the app talking straight to its model provider, it talks to Helicone first, and Helicone forwards the request onward.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Core idea</div>
+          <h3>Caching</h3>
+          <p>A <strong>cache</strong> stores a previous result so the same request can be served faster later. It can reduce latency and cost when supported and enabled. Caching is not enabled in this demo.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Core idea</div>
+          <h3>Per-agent properties</h3>
+          <p>Per-agent properties are an optional Helicone feature. This classroom version leaves them out to keep the connection code short.</p>
+        </div>
+      </div>
+
+      <div class="card vocab-card">
+        <div class="small-title">Vocabulary, in plain English</div>
+        <div class="term">
+          <div class="term-name">proxy</div>
+          <p><strong>Meaning:</strong> a middle service that receives your request before the final destination does.</p>
+          <p><strong>Why it is used:</strong> because it can measure, log, and improve requests without forcing a full rewrite of your app.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">request headers</div>
+          <p><strong>Meaning:</strong> little pieces of extra information sent along with a request.</p>
+          <p><strong>Why it is used:</strong> to attach labels such as the proxy destination. This simplified demo adds no per-agent labels and omits stored request and response bodies.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">latency</div>
+          <p><strong>Meaning:</strong> how long a request takes from start to finish.</p>
+          <p><strong>Why it is used:</strong> because a good answer that takes too long still feels broken to users.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">cache hit</div>
+          <p><strong>Meaning:</strong> the system found a saved answer instead of recomputing it.</p>
+          <p><strong>Why it is used:</strong> because repeated prompts should not always cost full price.</p>
+        </div>
+      </div>
+
+      <div class="lesson-block" id="gateway-example">
+        <h3>Why put a gateway in the middle?</h3>
+        <p>The gateway forwards model requests and measures the traffic. It is not another model: Gemini still generates the answer. The response returns along the same path.</p>
+        <div class="diagram" role="img" aria-label="With a Helicone key the app calls Helicone then Gemini; without a Helicone key it calls Gemini directly">
+          <div class="small-title">Helicone key present · current default</div>
+          <div class="rail"><div class="box">Travel Planner<small>one shared model client</small></div><div class="arrow">→</div><div class="box orange">Helicone<small>status · timing · tokens</small></div><div class="arrow">→</div><div class="box">Gemini<small>generates the answer</small></div></div>
+          <div class="down">↓ without the Helicone key</div>
+          <div class="rail"><div class="box">Travel Planner</div><div class="arrow">→</div><div class="box">Gemini directly</div></div>
+          <p class="caption">Configuration fallback only: a missing Helicone key selects direct Gemini. The app does not silently retry failed proxy calls through another route.</p>
+        </div>
+        <h4>The short configuration, without model factories</h4>
+<pre><code>helicone_key = os.getenv(&quot;HELICONE_API_KEY&quot;)
+headers = {
+    &quot;Helicone-Auth&quot;: f&quot;Bearer {helicone_key}&quot;,
+    &quot;Helicone-Target-URL&quot;: &quot;https://generativelanguage.googleapis.com&quot;,
+    &quot;Helicone-Omit-Request&quot;: &quot;true&quot;, &quot;Helicone-Omit-Response&quot;: &quot;true&quot;,
+} if helicone_key else {}</code></pre>
+        <p><span class="mono">models.py</span> passes those headers and the Helicone base URL to one <span class="mono">ChatGoogleGenerativeAI</span> connection. All agents receive <span class="mono">model=model</span>. No agent names are passed around.</p>
+        <div class="grid-3">
+          <div class="card"><h4>“The answer feels slow”</h4><p>Compare recorded model-call latencies. If model calls are fast but the API is slow, investigate the surrounding application with Grafana.</p></div>
+          <div class="card"><h4>“Usage jumped after adding review”</h4><p>Compare request counts and tokens before and after the change. Use LangSmith to identify which workflow step added calls; this simplified Helicone setup has no per-agent labels.</p></div>
+          <div class="card"><h4>“The model request failed”</h4><p>Inspect the recorded status. A quota error may come from the provider; Helicone cannot increase Google's quota. Use the response cause rather than assuming every failure is throttling.</p></div>
+        </div>
+        <h4>Read a real recorded request</h4>
+        <table><thead><tr><th>Earlier verified record</th><th>What it tells us</th></tr></thead><tbody>
+          <tr><td>4.92 seconds</td><td>Time taken by that model request.</td></tr><tr><td>149 input + 72 output = 221 tokens</td><td>Measured model usage for that individual call.</td></tr><tr><td>Cost Unsupported</td><td>Helicone did not recognize this model's price. It does not establish zero cost.</td></tr>
+        </tbody></table>
+        <p>This saved example came from the earlier AI Gateway check. The current shorter code uses Helicone's maintained native Gemini proxy; its SDK/tool-call path was tested offline. Those are different integration paths.</p>
+        <p>Helicone's AI Gateway also offers routing, caching and custom rate policies. They are optional platform features, not enabled by this classroom code. No credits were purchased and no rate-limit policy was added.</p>
+        <p class="source-links">Sources: <a href="https://docs.helicone.ai/integrations/gemini/api/python">Native Gemini proxy</a> · <a href="https://docs.helicone.ai/gateway/provider-routing">AI Gateway routing</a> · <a href="https://docs.helicone.ai/features/advanced-usage/custom-rate-limits">Rate-limit policies</a></p>
+      </div>
+
+    </section>
+
+    <section id="grafana" class="stage" style="--stage-color:linear-gradient(180deg,#3b82f6,#60a5fa);">
+      <div class="stage-header">
+        <div class="stage-num-big">05</div>
+        <div>
+          <h2 class="stage-title">Grafana.<br>See the system health.</h2>
+          <p class="stage-kicker">
+            In this project, Grafana is the wider operations view. It is not primarily about the inner thinking of agents.
+            It is about logs, metrics, API timing, and the health of the service around the agents.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px">
+        <div class="card accent">
+          <div class="small-title">What it is trying to solve</div>
+          <h3>Production systems fail in boring ways.</h3>
+          <p>Sometimes the model is fine. The real issue is that the API got slow, requests piled up, errors increased, or a payload caused a failure. Grafana helps you notice those operational problems.</p>
+        </div>
+        <div class="card accent">
+          <div class="small-title">How it is used here</div>
+          <h3>Loki for logs, Prometheus for metrics.</h3>
+          <p>The app sends structured event metadata to Loki and process measurements through OpenTelemetry directly to Prometheus-compatible storage. Logs exclude prompts, arguments, results, and credentials.</p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:24px">
+        <div class="card">
+          <div class="small-title">The easiest distinction</div>
+          <h3>Log</h3>
+          <p>A <strong>log</strong> is a text record of something that happened, like an incoming request or an error message.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">The easiest distinction</div>
+          <h3>Metric</h3>
+          <p>A <strong>metric</strong> is a number measured over time, like request count, latency, or error rate.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">The easiest distinction</div>
+          <h3>Dashboard</h3>
+          <p>A <strong>dashboard</strong> is the visual place where those numbers and logs are assembled into something humans can read quickly.</p>
+        </div>
+      </div>
+
+      <div class="card vocab-card" style="margin-bottom:24px">
+        <div class="small-title">Vocabulary, in plain English</div>
+        <div class="term">
+          <div class="term-name">Grafana</div>
+          <p><strong>Meaning:</strong> the place where you view and explore observability data.</p>
+          <p><strong>Why it is used:</strong> because raw metrics and raw logs are hard to understand without dashboards and queries.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">Loki</div>
+          <p><strong>Meaning:</strong> the log system used with Grafana.</p>
+          <p><strong>Why it is used:</strong> to store and search text events like request completion, agent or tool execution, duration, and error type.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">Prometheus</div>
+          <p><strong>Meaning:</strong> the metrics system used for time-series numbers.</p>
+          <p><strong>Why it is used:</strong> because system health is often easier to understand as changing numbers over time than as text paragraphs.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">OpenTelemetry</div>
+          <p><strong>Meaning:</strong> a common instrumentation standard for collecting observability data.</p>
+          <p><strong>Why it is used:</strong> so apps can emit metrics and telemetry in a standard way instead of inventing everything from scratch.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">middleware</div>
+          <p><strong>Meaning:</strong> code that sits in the path between request and response.</p>
+          <p><strong>Why it is used:</strong> because it can measure completed responses without buffering streamed output. This demo logs metadata rather than payloads.</p>
+        </div>
+        <div class="term">
+          <div class="term-name">counter</div>
+          <p><strong>Meaning:</strong> a metric that only goes up, like total LLM calls or total requests.</p>
+          <p><strong>Why it is used:</strong> because totals are useful for traffic, usage, and throughput trends.</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Short version</strong>
+        If LangSmith tells you <em>how the travel workflow behaved</em>, Grafana tells you <em>how the service itself behaved</em>.
+      </div>
+
+      <div class="lesson-block" id="logs-metrics-example">
+        <h3>Two data paths, one dashboard</h3>
+        <div class="diagram" role="img" aria-label="Tool events go through the Python logger to Loki; API and process measurements go through OpenTelemetry to Prometheus; Grafana reads both">
+          <div class="rail"><div class="box">Tools + agent steps<small>logger.info(...)</small></div><div class="arrow">→</div><div class="box orange">Loki<small>timestamped log events</small></div></div>
+          <div class="down">and</div>
+          <div class="rail"><div class="box">API + Python process<small>OpenTelemetry packages</small></div><div class="arrow">→</div><div class="box blue">Prometheus storage<small>numeric samples over time</small></div></div>
+          <div class="down">↓ Grafana queries both sources ↓</div>
+          <div class="rail"><div class="box orange">Travel Planner dashboard<small>API counts · latency · errors · CPU · RAM · logs</small></div></div>
+        </div>
+        <a class="dashboard-link" href="https://nitishreact.grafana.net/d/bia-july-travel-observability/travel-planner-c2b7-classroom-observability" target="_blank" rel="noopener noreferrer">Open the saved Travel Planner dashboard →</a>
+        <p>Explore is for asking one-off questions. A saved dashboard collects useful queries into panels and refreshes them together. This dashboard is starred and refreshes every 30 seconds.</p>
+        <h4>Loki: “What happened?”</h4>
+        <p>A tool writes a fixed event through the shared logger:</p>
+<pre><code>from .logger import logger
+
+logger.info(&quot;search_flights started&quot;)</code></pre><pre><code>{&quot;level&quot;: &quot;INFO&quot;, &quot;event&quot;: &quot;search_flights started&quot;}</code></pre>
+        <p><span class="mono">LokiQueueHandler</span> comes from the community <span class="mono">python-logging-loki</span> package, not Grafana itself. It sends queued records in a background thread. The app also prints these JSON events in the terminal.</p>
+        <table><thead><tr><th>Question</th><th>LogQL query</th></tr></thead><tbody>
+          <tr><td>Show this app's events</td><td><span class="mono">{app="travel-planner"} | json</span></td></tr>
+          <tr><td>Show flight-search events</td><td><span class="mono">{app="travel-planner"} |= "search_flights"</span></td></tr>
+          <tr><td>Show planning failures</td><td><span class="mono">{app="travel-planner"} | json | level="ERROR"</span></td></tr>
+        </tbody></table>
+        <p>Example: if the flight tool's start event appears but no final answer is produced, inspect subsequent error events and the LangSmith trace. The logs deliberately omit prompts, tool arguments, results and keys.</p>
+        <h4>Prometheus: “How much, and how does it change?”</h4>
+        <p>The main API file needs only the import and setup call:</p>
+<pre><code>from .metrics import setup_metrics
+
+app = FastAPI(title=&quot;Travel Planner&quot;)
+setup_metrics(app)</code></pre>
+        <p>Inside <span class="mono">metrics.py</span>, OpenTelemetry's FastAPI instrumentation measures API requests and its system-metrics package measures only the configured app-process CPU and memory. The exporter sends samples directly to Grafana Cloud every ten seconds; no local Prometheus server is required.</p>
+        <table><thead><tr><th>Measurement</th><th>Meaning</th><th>Example PromQL</th></tr></thead><tbody>
+          <tr><td>Process CPU time · counter</td><td>Cumulative user and system CPU seconds. Apply a rate to show activity.</td><td><span class="mono">sum(rate(process_cpu_time_s{app="travel-planner"}[5m])) * 100</span></td></tr>
+          <tr><td>Current process RAM · gauge</td><td>Resident memory (RSS), which can rise and fall. It is not peak or whole-computer memory.</td><td><span class="mono">process_memory_usage_By{app="travel-planner"}</span></td></tr>
+          <tr><td>API duration · histogram</td><td>Duration buckets plus sum and count. The count also measures completed responses.</td><td><span class="mono">sum(rate(http_server_duration_ms_count{app="travel-planner"}[5m]))</span></td></tr>
+        </tbody></table>
+        <p>A counter tracks a growing total; a gauge records a current value; a histogram records how observations are distributed. The exported names and units above come from the installed packages. Old <span class="mono">travel_planner_*</span> series are historical data from the earlier implementation.</p>
+        <div class="example-note"><strong>Read the units:</strong> the CPU query expresses CPU-seconds per second as a percentage; roughly 100% corresponds to one CPU core. API duration is exported in milliseconds and converted to seconds in dashboard latency panels.</div>
+        <h4>Read the dashboard as a story</h4>
+        <div class="grid-3"><div class="card"><h4>Traffic</h4><p>How many API responses were completed? Which endpoint is receiving requests? Counter increases need multiple samples.</p></div><div class="card"><h4>Speed + resources</h4><p>Did API latency rise with CPU activity or memory growth? An idle app may have no recent latency observations.</p></div><div class="card"><h4>Failures + evidence</h4><p>Compare HTTP 5xx responses with ERROR logs. A streaming request can return HTTP 200 and later deliver an AI error event, so HTTP success alone does not prove answer success.</p></div></div>
+        <p>The classroom dashboard puts these panels and the live log list together. Example graphs can be populated with harmless health checks; no paid model request is needed to demonstrate API telemetry.</p>
+        <p class="source-links">Sources: <a href="https://grafana.com/docs/loki/latest/query/log_queries/">Loki LogQL</a> · <a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">PromQL</a> · <a href="https://pypi.org/project/python-logging-loki/">Python Loki handler</a> · <a href="https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/fastapi/fastapi.html">FastAPI instrumentation</a></p>
+      </div>
+
+    </section>
+
+    <section id="compare" class="stage" style="--stage-color:linear-gradient(180deg,var(--s4),var(--s8));">
+      <div class="stage-header">
+        <div class="stage-num-big">06</div>
+        <div>
+          <h2 class="stage-title">Which tool answers which question?</h2>
+          <p class="stage-kicker">
+            Students often confuse these tools because all of them feel like “monitoring.” The cleanest way to separate them is by the question you are asking.
+          </p>
+        </div>
+      </div>
+
+      <div class="card compare">
+        <table>
+          <thead>
+            <tr>
+              <th>Question</th>
+              <th>Best Tool</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Which agent step failed?</td>
+              <td>LangSmith</td>
+              <td>It shows the graph-like execution trace of agents and tools.</td>
+            </tr>
+            <tr>
+              <td>Why is the app getting expensive?</td>
+              <td>Helicone</td>
+              <td>It sits on the LLM request path and measures cost per request and per agent.</td>
+            </tr>
+            <tr>
+              <td>Why is the API getting slow?</td>
+              <td>Grafana</td>
+              <td>It tracks request timing, logs, and operational metrics.</td>
+            </tr>
+            <tr>
+              <td>Did the manager or critic call the model more than expected?</td>
+              <td>Helicone</td>
+              <td>Use model traffic to inspect overall usage; use LangSmith to identify the agent step. Per-agent gateway labels are omitted here.</td>
+            </tr>
+            <tr>
+              <td>Which request or agent step finished, and how long did it take?</td>
+              <td>Grafana + Loki</td>
+              <td>Loki searches structured events. This demo deliberately omits request and response content.</td>
+            </tr>
+            <tr>
+              <td>What happened across the full travel workflow?</td>
+              <td>LangSmith</td>
+              <td>It keeps the run structure connected from parent to child steps.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="stage" style="--stage-color:linear-gradient(180deg,var(--s1),var(--s7));">
+      <div class="stage-header">
+        <div class="stage-num-big">07</div>
+        <div>
+          <h2 class="stage-title">How this project wires them together.</h2>
+          <p class="stage-kicker">
+            These tools are not abstract ideas here. They are attached to specific places in the codebase, each at a different layer.
+          </p>
+        </div>
+      </div>
+
+      <div class="project-map">
+        <div class="card accent">
+          <div class="small-title">Implementation map</div>
+          <h3>Three layers, three attachment points.</h3>
+          <p>LangSmith is attached where agents and tools run. Helicone is attached where LLM calls are made. Grafana is attached where the API receives traffic and emits metrics.</p>
+          <p>That separation is useful for teaching because students can see that “observability” is not one giant feature. It is several carefully chosen observation points.</p>
+        </div>
+        <div class="grid-3">
+          <div class="path">LangSmith<br><br>backend/app/nodes.py<br>@traceable above each step<br>One shared workflow trace</div>
+          <div class="path">Helicone<br><br>backend/app/models.py<br>One shared Gemini connection<br>Helicone key enables proxy</div>
+          <div class="path">Grafana<br><br>backend/app/logger.py<br>backend/app/metrics.py<br>setup_metrics(app) in main.py</div>
+        </div>
+      </div>
+
+
+      <div class="card" style="margin-top:24px">
+        <div class="small-title">Read the code, then view the data</div>
+        <h3>Three metrics. One app process.</h3>
+        <p><span class="mono">metrics.py</span> lets OpenTelemetry packages collect API duration/counts, cumulative process CPU time, and current resident memory. It exports every ten seconds; <span class="mono">main.py</span> only imports and calls the setup.</p>
+        <p>Loki query: <span class="mono">{app="travel-planner"} | json</span></p>
+        <p>Prometheus query: <span class="mono">{app="travel-planner"}</span></p>
+        <p>Use a two-day time range to see the saved classroom run. No local Prometheus server is required.</p>
+        <p><a href="https://github.com/jadenitishraj/bia-batch-july/pull/12/changes" target="_blank" rel="noopener noreferrer">Open the observability-only code changes →</a></p>
+      </div>
+
+      <div class="grid-3" style="margin-top:24px">
+        <div class="card">
+          <div class="small-title">Main teaching lesson</div>
+          <h3>Observe the workflow.</h3>
+          <p>Students learn how a multi-agent graph actually executes, not just what answer popped out at the end.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Main teaching lesson</div>
+          <h3>Observe model usage.</h3>
+          <p>Students inspect status, latency, and token counts. Helicone currently shows Cost Unsupported for this model; that is not proof of zero cost.</p>
+        </div>
+        <div class="card">
+          <div class="small-title">Main teaching lesson</div>
+          <h3>Observe the service.</h3>
+          <p>Students see that real systems need health monitoring around the AI layer, not just inside it.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="foot">
+      Observability is the practice of turning invisible system behavior into something humans can inspect. In this project:
+      LangSmith explains the workflow, Helicone explains model traffic, and Grafana explains service health. CPU time and current memory describe the app process. Tools and nodes use ordinary logger.info statements.
+    </section>
+  </div>
+</body>
+</html>
