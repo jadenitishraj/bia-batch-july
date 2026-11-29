@@ -50,23 +50,15 @@ def wrap_user_input(text):
     return '<user_input>\n' + escape(text) + '\n</user_input>'
 
 
-def build_guard(max_length):
+def validate(text, max_length):
+    text = text.strip()
+    if PII.search(text):
+        raise PolicyBlocked('personal_data')
     guard = Guard(use_server=False, history_max_length=1).use(
         ValidLength(min=1, max=max_length, on_fail='exception'),
         BanList(banned_words=BANNED, max_l_dist=0, on_fail='exception'),
         SecretsPresent(on_fail='exception'))
     guard.configure(allow_metrics_collection=False)
-    return guard
-
-
-input_guard = build_guard(4000)
-output_guard = build_guard(60000)
-
-
-def validate(guard, text):
-    text = text.strip()
-    if PII.search(text):
-        raise PolicyBlocked('personal_data')
     try:
         if not guard.validate(text).validation_passed:
             raise PolicyBlocked('validator')
@@ -75,12 +67,12 @@ def validate(guard, text):
 
 
 def validate_input(text):
-    validate(input_guard, text)
+    validate(text, 4000)
     return text, classify_guarded_request(text)
 
 
 def validate_output(text):
-    validate(output_guard, text)
+    validate(text, 60000)
     check_semantic_output(text)
 
 

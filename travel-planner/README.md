@@ -177,6 +177,9 @@ both deterministic and semantic checks. Input validation returns the request and
 its routing decision together, so planning needs no extra classification call. `planning.py` only generates the answer.
 FastAPI handles worker-thread execution automatically for this regular endpoint;
 there is no explicit thread-pool helper in the guarded route.
+The shared `validate(text, max_length)` function constructs and runs its Guard
+locally: input passes 4,000 characters, output passes 60,000. There is no separate
+builder or prebuilt input/output guard variable.
 Guardrails AI handles length, banned phrases and secrets once. A PII-only regex
 checks emails, phone/card patterns and identity numbers; it does not duplicate
 those package checks. The package is required and installed by requirements.

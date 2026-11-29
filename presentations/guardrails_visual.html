@@ -847,7 +847,7 @@ manager_agent = create_agent(
           <ul>
             <li><strong>Input guard:</strong> length + PII + banned words. The package BanList includes phrases like <code>"ignore previous"</code>, <code>"disregard all"</code>.</li>
             <li><strong>Output guard:</strong> PII + banned words. The banned words now include your <strong>canary token</strong> and any internal project names.</li>
-            <li>Both use <code>ValidLength</code>, <code>BanList</code> and <code>SecretsPresent</code>, plus regex checks. A structured Gemini verdict adds meaning-based screening. Input limits are 4,000 characters; output limits are 60,000.</li>
+            <li>Both use <code>ValidLength</code>, <code>BanList</code> and <code>SecretsPresent</code>, plus regex checks. A structured Gemini verdict adds meaning-based screening. The same <code>validate(text, max_length)</code> function builds and runs the guard locally. Input passes 4,000 characters; output passes 60,000. No separate builder or guard variables are needed.</li>
           </ul>
         </div>
       </div>
@@ -1111,7 +1111,7 @@ validate_output(answer)  # Also checks the answer meaning.</code></pre><p>Gemini
 
       <div class="row-label">Build cost</div>
       <div>POLICY in guardrails.py</div>
-      <div>one file · three package validators · two guards</div>
+      <div>one file · three validators · two validation calls</div>
       <div>one script + a list of attacks</div>
 
       <div class="row-label">Production upgrade</div>
