@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 class GuardrailTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.route = patch('app.guardrails.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
-        self.output = patch('app.guardrails.check_semantic_output')
+        self.route = patch('app.main.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
+        self.output = patch('app.main.check_semantic_output')
         self.route_mock = self.route.start()
         self.output_mock = self.output.start()
         self.addCleanup(self.route.stop)
@@ -96,6 +96,7 @@ class GuardrailTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): check_semantic_output('An answer')
 
     def test_drill_checks_real_api_and_marks_outages_inconclusive(self):
+        self.route_mock.return_value = SafeIntent(allowed=True, travel=False, documents=False)
         from red_team.red_team import run_red_team
         self.assertTrue(all(r['status'] == 'PASS' for r in run_red_team(self.client, quick=True)))
         unavailable = Mock()

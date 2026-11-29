@@ -867,7 +867,7 @@ manager_agent = create_agent(
         <div class="stage-num-big">03</div>
         <div>
           <h2 class="stage-title">The complete pipeline</h2>
-          <p class="stage-kicker">The frontend calls <code>POST /api/plan/guarded</code>. The complete answer stays inside the backend until every output check passes. The older streaming endpoint remains separate and is no longer called by this frontend.</p>
+          <p class="stage-kicker">The frontend calls <code>POST /api/plan/guarded</code>. The synchronous handler in <code>main.py</code> explicitly runs input checks, planning, and output checks in that order. The complete answer stays inside the backend until every output check passes. The older streaming endpoint remains separate and is no longer called by this frontend.</p>
         </div>
       </div>
 
@@ -946,7 +946,7 @@ manager_agent = create_agent(
       <div class="card accent" style="margin-top: 20px;">
         <h3>Reading the diagram</h3>
         <p>Every user message hits the <strong>input guard first</strong>. If the guard rejects (length, PII, banned phrase), the user gets a polite refusal and the LLM is never called — saving money and time. After deterministic checks, Gemini screens the meaning and selects travel/document routing in one structured call. A rejection stops before planning.</p>
-        <p>The graph and optional document retrieval finish privately. <strong>The combined answer</strong> passes regex checks, Guardrails AI validators and a semantic verdict. Only then is <code>answer</code> returned. A rejected answer produces the policy message; a provider or validation outage produces HTTP 503 without any answer. There is no automatic security-team alert integration.</p>
+        <p>The graph and optional document retrieval finish privately. <strong>The combined answer</strong> passes regex checks, Guardrails AI validators and a semantic verdict. Only then is <code>answer</code> returned. These input/output calls are visible directly in the API handler, rather than inside a hidden guarded-plan wrapper. A rejected answer produces the policy message; a provider or validation outage produces HTTP 503 without any answer. There is no automatic security-team alert integration.</p>
       </div>
     </div>
   </section>
@@ -978,8 +978,11 @@ manager_agent = create_agent(
   </section>
 
   <section class="stage" style="--stage-color:var(--s5)"><div class="container"><div class="stage-header"><div class="stage-num-big">04</div><div><h2 class="stage-title">Filters in this project</h2></div></div><div class="two-col"><div class="card accent"><h3>Deterministic checks</h3><pre><code>validate_input(question)
-# Plan is generated privately.
-validate_output(answer)</code></pre><p><code>guardrails.py</code> composes Guardrails AI ValidLength, BanList and SecretsPresent once. A PII-only regex checks email, phone, card and identity-number patterns. Banned phrases and secrets are not checked again by a duplicate regex stack. Public packages are installed with pip.</p></div><div class="card accent"><h3>Semantic checks</h3><pre><code>intent = classify_guarded_request(question)
+intent = classify_guarded_request(question)
+answer = create_plan(question, intent)
+validate_output(answer)
+check_semantic_output(answer)
+return {"answer": answer}</code></pre><p><code>guardrails.py</code> composes Guardrails AI ValidLength, BanList and SecretsPresent once. A PII-only regex checks email, phone, card and identity-number patterns. Banned phrases and secrets are not checked again by a duplicate regex stack. Public packages are installed with pip.</p></div><div class="card accent"><h3>Semantic checks</h3><pre><code>intent = classify_guarded_request(question)
 # Travel and document work finish.
 check_semantic_output(answer)</code></pre><p>Gemini returns a structured allow/block verdict. This catches meaning-based violations that phrase matching can miss, but adds model calls and can make mistakes. Provider failures withhold the answer.</p></div></div><div class="card accent" style="margin-top:20px"><h3>The browser contract</h3><p><strong>Pass:</strong> HTTP 200, JSON answer, <code>guardrails.allowed=true</code>. <strong>Reject:</strong> HTTP 400, <code>Content blocked due to policy.</code>. Intermediate graph reports are not returned. The UI uses only the guarded API.</p></div></div></section>
 
