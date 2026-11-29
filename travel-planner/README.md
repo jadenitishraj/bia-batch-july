@@ -54,8 +54,10 @@ Three small pieces, without provider factories or per-agent gateway labels:
 2. **LangSmith — `@traceable` above each step in `backend/app/nodes.py`.** Set `LANGSMITH_API_KEY`,
    `LANGSMITH_PROJECT` and `LANGSMITH_TRACING=true` in the private `.env`.
    Ordinary planning now produces nested graph/model/tool spans; there is no
-   separate synthetic endpoint. Keep all three `LANGSMITH_HIDE_*` settings true
-   to omit inputs, outputs and metadata. Each decorated step is nested beneath
+   separate synthetic endpoint. Set `LANGSMITH_HIDE_INPUTS=false` and
+   `LANGSMITH_HIDE_OUTPUTS=false` so new teaching traces show prompts and answers.
+   Restart after configuration changes; previously
+   omitted trace bodies are not restored. Each decorated step is nested beneath
    the LangGraph workflow and shares its trace ID. No stream wrapper is needed.
 3. **Grafana — `logger.py` and `metrics.py`.** Import the shared `logger` and write
    ordinary `logger.info("search_flights started")` statements. `python-logging-loki`

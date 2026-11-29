@@ -611,7 +611,7 @@ th{
         <div class="card accent">
           <div class="small-title">How it is used here</div>
           <h3>Traceable agents and tools.</h3>
-          <p>Each agent-step function in <span class="mono">nodes.py</span> has <span class="mono">@traceable</span>. LangGraph adds nested agent, model, and tool spans automatically. Enable tracing in the private configuration and keep inputs, outputs, and metadata hidden.</p>
+          <p>Each agent-step function in <span class="mono">nodes.py</span> has <span class="mono">@traceable</span>. LangGraph adds nested agent, model, and tool spans automatically. Enable tracing in the private configuration. Set <span class="mono">LANGSMITH_HIDE_INPUTS=false</span> and <span class="mono">LANGSMITH_HIDE_OUTPUTS=false</span> so new teaching traces show inputs and outputs.</p>
         </div>
       </div>
 
@@ -689,7 +689,7 @@ def flight_node(state):
         </tbody></table>
         <p>The variants above reuse the same tracing decorator. <span class="mono">trace</span> and <span class="mono">tracing_context</span> are context managers. <span class="mono">@tool</span> comes from LangChain; <span class="mono">@observe()</span> comes from Langfuse, a different product.</p>
         <h4>A useful classroom debugging question</h4>
-        <p><strong>“Why does the final plan include a red-eye flight?”</strong> Inspect the manager's requirements, the flight tool execution and the critic step. Our privacy settings hide inputs and outputs, so timing and step structure are visible, while argument and answer text stay private. The sample travel data in the code can be inspected locally.</p>
+        <p><strong>“Why does the final plan include a red-eye flight?”</strong> Inspect the manager's requirements, the flight tool execution and the critic step. New teaching traces include the input question, tool arguments and output answer, alongside timings and step structure. Earlier traces created with payload hiding enabled cannot recover text that was never uploaded. Changing these SDK flags requires a backend restart.</p>
         <p class="source-links">Sources: <a href="https://docs.langchain.com/langsmith/annotate-code">LangSmith tracing</a> · <a href="https://reference.langchain.com/python/langsmith/evaluation/evaluator">Evaluator decorators</a> · <a href="https://langfuse.com/docs/observability/sdk/instrumentation">Langfuse observe</a></p>
       </div>
 
