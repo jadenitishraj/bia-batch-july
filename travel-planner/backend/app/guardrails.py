@@ -76,10 +76,12 @@ def validate(guard, text):
 
 def validate_input(text):
     validate(input_guard, text)
+    return text, classify_guarded_request(text)
 
 
 def validate_output(text):
     validate(output_guard, text)
+    check_semantic_output(text)
 
 
 class SafetyVerdict(BaseModel):

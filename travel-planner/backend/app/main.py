@@ -14,8 +14,7 @@ from starlette.concurrency import run_in_threadpool
 load_dotenv(Path(__file__).resolve().parents[2] / '.env')
 from .logger import logger
 from .metrics import setup_metrics
-from .guardrails import (BLOCK_MESSAGE, PolicyBlocked, validate_input, validate_output,
-                         classify_guarded_request, check_semantic_output)
+from .guardrails import BLOCK_MESSAGE, PolicyBlocked, validate_input, validate_output
 from .planning import create_plan
 app = FastAPI(title='Travel Planner')
 setup_metrics(app)
@@ -39,14 +38,11 @@ class TripRequest(BaseModel):
 def plan_guarded(payload: TripRequest):
     try:
         # INPUT GUARDRAILS: reject before planning starts.
-        validate_input(payload.request)
-        intent = classify_guarded_request(payload.request)
-
-        answer = create_plan(payload.request, intent)
+        validated_request = validate_input(payload.request)
+        answer = create_plan(validated_request)
 
         # OUTPUT GUARDRAILS: reject before the answer reaches the browser.
         validate_output(answer)
-        check_semantic_output(answer)
         return {'answer': answer, 'guardrails': {'allowed': True}}
     except PolicyBlocked as error:
         logger.info('Guardrails blocked content (%s)', error.reason)
