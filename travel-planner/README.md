@@ -170,10 +170,10 @@ validation outage returns HTTP 503, never an unvalidated answer. The original
 frontend; its API-level filtering is not provided by this new route.
 
 All guardrail code is in **`backend/app/guardrails.py`**: the shared `POLICY`,
-policy helpers, input/output validators and semantic checks. The synchronous API
+policy helpers, input/output validators and policy checks. The synchronous API
 handler in `main.py` explicitly calls `validate_input()`, `create_plan()`, then
 `validate_output()` before returning the answer. Each validation function includes
-both deterministic and semantic checks. Input validation returns the request and
+both deterministic and policy checks. Input validation returns the request and
 its routing decision together, so planning needs no extra classification call. `planning.py` only generates the answer.
 FastAPI handles worker-thread execution automatically for this regular endpoint;
 there is no explicit thread-pool helper in the guarded route.
@@ -186,7 +186,7 @@ those package checks. The package is required and installed by requirements.
 There is no optional fallback stack, Hub login or content telemetry. The red-team
 script remains outside the runtime module because it tests the running API.
 
-Meaning-based screening uses the existing shared Gemini connection: one structured
+Model-based policy checks uses the existing shared Gemini connection: one structured
 call checks input safety and routing together; another checks the complete output.
 All five agents and document answers receive the shared policy. This adds latency
 and model usage; keyword checks run before any model call. Semantic verdicts and

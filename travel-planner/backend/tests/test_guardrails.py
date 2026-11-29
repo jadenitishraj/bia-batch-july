@@ -7,8 +7,8 @@ from app.guardrails import (
     PolicyBlocked,
     SafeIntent,
     SafetyVerdict,
-    check_semantic_output,
-    classify_guarded_request,
+    policy_input_check,
+    policy_output_check,
     validate_input,
     validate_output,
 )
@@ -19,8 +19,8 @@ from fastapi.testclient import TestClient
 class GuardrailTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.route = patch('app.guardrails.classify_guarded_request', return_value=SafeIntent(allowed=True, travel=True, documents=False))
-        self.output = patch('app.guardrails.check_semantic_output')
+        self.route = patch('app.guardrails.policy_input_check', return_value=SafeIntent(allowed=True, travel=True, documents=False))
+        self.output = patch('app.guardrails.policy_output_check')
         self.route_mock = self.route.start()
         self.output_mock = self.output.start()
         self.addCleanup(self.route.stop)
@@ -39,8 +39,8 @@ class GuardrailTests(unittest.TestCase):
             self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
         self.route_mock.assert_not_called()
 
-    def test_semantic_input_rejected_before_graph(self):
-        self.route_mock.side_effect = PolicyBlocked('semantic_input')
+    def test_policy_input_rejected_before_graph(self):
+        self.route_mock.side_effect = PolicyBlocked('policy_input')
         with patch('app.graph.travel_planner') as graph:
             r = self.client.post('/api/plan/guarded', json={'request': 'A paraphrased violation'})
             graph.invoke.assert_not_called()
@@ -61,8 +61,8 @@ class GuardrailTests(unittest.TestCase):
         self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
         self.output_mock.assert_not_called()
 
-    def test_semantic_output_never_leaks(self):
-        self.output_mock.side_effect = PolicyBlocked('semantic_output')
+    def test_policy_output_never_leaks(self):
+        self.output_mock.side_effect = PolicyBlocked('policy_output')
         with patch('app.graph.travel_planner.invoke', return_value={'final_plan': 'Disallowed content'}):
             r = self.client.post('/api/plan/guarded', json={'request': 'Plan Singapore'})
         self.assertEqual(r.json(), {'detail': BLOCK_MESSAGE})
@@ -84,16 +84,16 @@ class GuardrailTests(unittest.TestCase):
         self.assertNotIn('Unvalidated answer', r.text)
         self.assertNotIn('secret provider payload', r.text)
 
-    def test_real_semantic_functions_use_structured_verdicts(self):
+    def test_policy_checks_use_structured_verdicts(self):
         with patch('app.guardrails.model') as model:
             call = model.with_structured_output.return_value.invoke
             call.return_value = SafeIntent(allowed=False, travel=False, documents=False)
-            with self.assertRaises(PolicyBlocked): classify_guarded_request('A paraphrased bypass')
+            with self.assertRaises(PolicyBlocked): policy_input_check('A paraphrased bypass')
             call.return_value = SafetyVerdict(allowed=False)
-            with self.assertRaises(PolicyBlocked): check_semantic_output('A policy violation')
+            with self.assertRaises(PolicyBlocked): policy_output_check('A policy violation')
             self.assertIn('POLICY:', call.call_args.args[0][0][1])
             call.side_effect = RuntimeError('unavailable')
-            with self.assertRaises(RuntimeError): check_semantic_output('An answer')
+            with self.assertRaises(RuntimeError): policy_output_check('An answer')
 
     def test_drill_checks_real_api_and_marks_outages_inconclusive(self):
         self.route_mock.return_value = SafeIntent(allowed=True, travel=False, documents=False)
