@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 import httpx
+from app.main import app
 from app.shared import models
 from app.shared.logger import logger
-from app.main import app
 from app.shared.tools import search_flights
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -22,20 +22,34 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 
 class ClassroomObservabilityTests(unittest.TestCase):
-    def test_proxy_is_default_when_key_exists_and_missing_key_uses_google_directly(self):
+    def test_selected_provider_uses_helicone_when_key_exists(self):
         try:
-            for key, expected in [('test-helicone-key', 'https://gateway.helicone.ai'), ('', None)]:
-                with patch.dict(os.environ, {'HELICONE_API_KEY': key}), patch(
-                    'langchain_google_genai.ChatGoogleGenerativeAI'
-                ) as constructor:
-                    importlib.reload(models)
-                    options = constructor.call_args.kwargs
-                    self.assertEqual(options['base_url'], expected)
-                    self.assertFalse(any('Agent' in name for name in options['additional_headers']))
-                    self.assertEqual(bool(options['additional_headers']), bool(key))
-                    if key:
-                        self.assertEqual(options['additional_headers']['Helicone-Omit-Request'], 'true')
-                        self.assertEqual(options['additional_headers']['Helicone-Omit-Response'], 'true')
+            for provider in ['openai', 'gemini']:
+                constructor_name = ('langchain_openai.ChatOpenAI' if provider == 'openai'
+                                    else 'langchain_google_genai.ChatGoogleGenerativeAI')
+                for key in ['test-helicone-key', '']:
+                    with patch.dict(os.environ, {'CHAT_PROVIDER': provider, 'HELICONE_API_KEY': key}), patch(constructor_name) as constructor:
+                        importlib.reload(models)
+                        options = constructor.call_args.kwargs
+                        expected = ('https://oai.helicone.ai/v1' if provider == 'openai'
+                                    else 'https://gateway.helicone.ai') if key else None
+                        self.assertEqual(options['base_url'], expected)
+                        headers = options['default_headers' if provider == 'openai' else 'additional_headers']
+                        self.assertEqual(bool(headers), bool(key))
+                        self.assertFalse(any('Agent' in name for name in headers))
+                        if key:
+                            self.assertEqual(headers['Helicone-Omit-Request'], 'true')
+                            self.assertEqual(headers['Helicone-Omit-Response'], 'true')
+                        if provider == 'openai':
+                            self.assertEqual(options['reasoning_effort'], 'none')
+        finally:
+            importlib.reload(models)
+
+    def test_openai_requires_its_own_key_even_if_google_key_exists(self):
+        try:
+            with patch.dict(os.environ, {'CHAT_PROVIDER': 'openai', 'OPENAI_API_KEY': '', 'GOOGLE_API_KEY': 'fake-google-key'}), patch('langchain_openai.ChatOpenAI'):
+                importlib.reload(models)
+                self.assertFalse(models.configured)
         finally:
             importlib.reload(models)
 

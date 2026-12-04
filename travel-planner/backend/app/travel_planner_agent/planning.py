@@ -1,14 +1,13 @@
 """Generate a complete travel/document answer; the API applies guardrails around it."""
-import os
-
 from ..shared.guardrails import GREETING_ANSWER
+from ..shared.models import configured
 
 
 def create_plan(validated_request):
     question, intent = validated_request
     if not intent.travel and not intent.documents:
         return GREETING_ANSWER
-    if not (os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY')):
+    if not configured:
         raise RuntimeError('AI provider is not configured')
     answer = ''
     if intent.travel:

@@ -17,13 +17,19 @@ python3.11 -m venv .venv
 cp .env.example .env  # only if .env does not already exist
 ```
 
-Add `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) to the private `.env`.
-`GEMINI_MODEL` selects the Gemini model. If `HELICONE_API_KEY` is present, the
-shared model uses Helicone's Gemini proxy; otherwise it calls Google directly.
-There is no provider flag or per-agent model factory. Restart after changing keys.
-All five travel agents and the document answer code share this connection.
-The copied RAG indexing, embedding, reranking and image parsing pipeline still uses
-its original OpenAI integrations; changing those requires separate work and reindexing.
+Add `OPENAI_API_KEY` to the private `.env`. OpenAI is the default provider:
+
+```dotenv
+CHAT_PROVIDER=openai
+OPENAI_MODEL=gpt-6-luna
+```
+
+To use the retained Gemini connection, set `CHAT_PROVIDER=gemini` and provide
+`GOOGLE_API_KEY` (or `GEMINI_API_KEY`); `GEMINI_MODEL` selects that model.
+A Helicone key routes the selected provider through its proxy; without it,
+requests go directly to OpenAI or Google. All agents, the chatbot, and policy
+checks use this shared connection. Restart the backend after changing settings.
+The existing RAG pipeline continues using its separate OpenAI configuration.
 
 Start the backend:
 
@@ -46,9 +52,9 @@ Open http://localhost:5174. Vite proxies `/api` to port 8002.
 
 Three small pieces, without provider factories or per-agent gateway labels:
 
-1. **Helicone — `backend/app/shared/models.py`.** One shared Gemini model connection.
-   If `HELICONE_API_KEY` exists, it uses Helicone's documented Gemini proxy;
-   otherwise it calls Gemini directly. This is configuration fallback when the
+1. **Helicone — `backend/app/shared/models.py`.** One shared model connection.
+   OpenAI uses the OpenAI proxy; selecting Gemini uses the Google proxy.
+   Without `HELICONE_API_KEY`, the selected provider is called directly. This is configuration fallback when the
    key is absent, not a retry after a failed request. All agents use `model=model`.
    Request/response bodies are omitted from Helicone storage.
 2. **LangSmith — `@traceable` above each step in `backend/app/travel_planner_agent/nodes.py`.** Set `LANGSMITH_API_KEY`,
@@ -75,12 +81,14 @@ Old `travel_planner_*` series remain historical data and are no longer emitted.
 
 Import `observability/grafana-dashboard.json` through Grafana’s dashboard import page for a combined view of API traffic, average latency, HTTP status, process CPU/RAM and Loki logs. It uses the existing `grafanacloud-prom` and `grafanacloud-logs` data sources. Counter increases are estimates; idle windows may have no latency observations.
 
-The Gemini proxy is Helicone's maintained provider integration, rather than the
-OpenAI-compatible AI Gateway. This avoids the custom response conversion needed by
-our Gemini model. No credentials are committed. Only fixed log messages, HTTP method,
-route templates, status and error types are logged; no prompts, arguments or results.
+OpenAI uses Helicone's OpenAI-compatible endpoint. The retained Gemini path uses
+its native Google integration. No credentials are committed. Only fixed log messages,
+HTTP methods, route templates, status and error types are logged; no prompts,
+arguments or results are written to the application logs.
 
-References: [Helicone Gemini integration](https://docs.helicone.ai/integrations/gemini/api/python),
+References: [OpenAI Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[Helicone OpenAI integration](https://docs.helicone.ai/getting-started/integration-method/openai-proxy),
+[Helicone Gemini integration](https://docs.helicone.ai/integrations/gemini/api/python),
 [LangSmith decorators](https://docs.langchain.com/langsmith/annotate-code),
 [OpenTelemetry FastAPI](https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/fastapi/fastapi.html),
 [OpenTelemetry process metrics](https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/system_metrics/system_metrics.html).
@@ -189,7 +197,7 @@ those package checks. The package is required and installed by requirements.
 There is no optional fallback stack, Hub login or content telemetry. The red-team
 script remains outside the runtime module because it tests the running API.
 
-Model-based policy checks uses the existing shared Gemini connection: one structured
+Model-based policy checks uses the existing shared model connection: one structured
 call checks input safety and routing together; another checks the complete output.
 All five agents and document answers receive the shared policy. This adds latency
 and model usage; keyword checks run before any model call. Semantic verdicts and
@@ -217,6 +225,6 @@ checks, frontend block message, diagrams and eight-case drill.
 
 ## Travel Assistant
 
-Choose **Travel Assistant** below Trip planner to have a conversation. One LangChain agent chooses from the existing travel tools and document search. It uses the shared Gemini connection, input/output guardrails and observability; it does not run the planner graph.
+Choose **Travel Assistant** below Trip planner to have a conversation. One LangChain agent chooses from the existing travel tools and document search. It uses the shared model connection, input/output guardrails and observability; it does not run the planner graph.
 
 The browser keeps the last five successful exchanges as context. Refreshing the page or choosing **New chat** clears that conversation. Chats are not saved to a database. The API is `POST /api/chat`, defined in `backend/app/main.py`. Chat agent code lives in `backend/app/travel_planner_chatbot/`; the existing planner lives in `backend/app/travel_planner_agent/`. Shared model, tools, data, guardrails, logging and metrics live in `backend/app/shared/`.
