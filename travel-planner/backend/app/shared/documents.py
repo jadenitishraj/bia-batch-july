@@ -9,8 +9,8 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix='/api/documents')
-STORAGE = Path(__file__).resolve().parents[1] / 'rag_v2' / '.global_storage'
-UPLOADS = Path(__file__).resolve().parents[1] / 'uploads'
+STORAGE = Path(__file__).resolve().parents[2] / 'rag_v2' / '.global_storage'
+UPLOADS = Path(__file__).resolve().parents[2] / 'uploads'
 rag_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 

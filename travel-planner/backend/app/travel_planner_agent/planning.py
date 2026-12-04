@@ -1,7 +1,7 @@
 """Generate a complete travel/document answer; the API applies guardrails around it."""
 import os
 
-from .guardrails import GREETING_ANSWER
+from ..shared.guardrails import GREETING_ANSWER
 
 
 def create_plan(validated_request):

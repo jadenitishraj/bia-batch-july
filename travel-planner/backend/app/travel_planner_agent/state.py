@@ -1,10 +1,10 @@
-from typing import TypedDict, List
+from typing import TypedDict
 
 
 class TravelState(TypedDict):
     request: str            # what the user typed
     requirements: str       # what the manager understood
-    chosen_workers: List[str]  # who the manager picked
+    chosen_workers: list[str]  # who the manager picked
     flight_report: str      # written by the flight agent
     hotel_report: str       # written by the hotel agent
     activity_report: str    # written by the activity agent

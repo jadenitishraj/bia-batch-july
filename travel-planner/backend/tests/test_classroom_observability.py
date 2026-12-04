@@ -6,10 +6,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 import httpx
-from app import models
-from app.logger import logger
+from app.shared import models
+from app.shared.logger import logger
 from app.main import app
-from app.tools import search_flights
+from app.shared.tools import search_flights
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langchain.agents import create_agent
@@ -71,8 +71,8 @@ class ClassroomObservabilityTests(unittest.TestCase):
         self.assertNotIn('private-input', str(captured.output))
 
     def test_agent_steps_share_one_trace_and_stream_the_answer(self):
-        from app import nodes
-        from app.document_answers import RequestIntent
+        from app.travel_planner_agent import nodes
+        from app.travel_planner_agent.document_answers import RequestIntent
         from langsmith.run_helpers import is_traceable_function
         runs = []
         answers = iter(['Sample flight requirements', 'flight_agent', 'Sample flights',
@@ -84,7 +84,7 @@ class ClassroomObservabilityTests(unittest.TestCase):
 
         with tracing_context(enabled=True, client=Mock(), project_name='offline-test'), patch(
             'app.main.classify_request', return_value=RequestIntent(travel=True, documents=False)
-        ), patch('app.nodes.ask', side_effect=answer):
+        ), patch('app.travel_planner_agent.nodes.ask', side_effect=answer):
             response = TestClient(app).post('/api/plan', json={'request': 'Find sample flights'})
         self.assertEqual({run.name for run in runs},
                          {'manager_node', 'flight_node', 'synthesis_node', 'critic_node'})
