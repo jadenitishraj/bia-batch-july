@@ -1,0 +1,9 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 2,
+    "title": "My payment is not showing",
+    "body": "I paid the course fees yesterday, but my invoice is missing."
+  },
+  "repository": {"full_name": "classroom/demo"}
+}
