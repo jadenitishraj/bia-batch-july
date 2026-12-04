@@ -4,13 +4,13 @@ import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.main import app
-from app.graph import travel_planner
-from app.tools import search_flights
+from app.travel_planner_agent.graph import travel_planner
+from app.shared.tools import search_flights
 
 
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
-        from app.document_answers import RequestIntent
+        from app.travel_planner_agent.document_answers import RequestIntent
         routing = patch('app.main.classify_request', return_value=RequestIntent(travel=True, documents=False))
         routing.start()
         self.addCleanup(routing.stop)
@@ -31,7 +31,7 @@ class WorkflowTests(unittest.TestCase):
                 if 'Write the first version' in question:
                     return 'Exact final plan'
                 return 'Worker information'
-            with patch('app.nodes.ask', side_effect=fake_ask):
+            with patch('app.travel_planner_agent.nodes.ask', side_effect=fake_ask):
                 result = travel_planner.invoke({'request': 'Singapore trip'})
             self.assertEqual(result['final_plan'], 'Exact final plan')
             self.assertEqual(sum('Write the first version' in q for q in calls), 1)
@@ -42,7 +42,7 @@ class WorkflowTests(unittest.TestCase):
         class FakeGraph:
             async def astream(self, *args, **kwargs):
                 yield {'revision': {'final_plan': '# Exact answer\n₹45,000'}}
-        with patch('app.graph.travel_planner', FakeGraph()):
+        with patch('app.travel_planner_agent.graph.travel_planner', FakeGraph()):
             response = TestClient(app).post('/api/plan', json={'request': 'Plan Singapore'})
         events = [json.loads(line) for line in response.text.splitlines()]
         self.assertEqual(response.status_code, 200)
@@ -54,7 +54,7 @@ class WorkflowTests(unittest.TestCase):
             async def astream(self, *args, **kwargs):
                 raise RuntimeError('private provider payload')
                 yield
-        with patch('app.graph.travel_planner', FakeGraph()):
+        with patch('app.travel_planner_agent.graph.travel_planner', FakeGraph()):
             response = TestClient(app).post('/api/plan', json={'request': 'Plan Singapore'})
         self.assertNotIn('private provider payload', response.text)
         self.assertEqual(json.loads(response.text.splitlines()[-1])['type'], 'error')
