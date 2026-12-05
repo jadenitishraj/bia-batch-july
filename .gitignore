@@ -31,4 +31,5 @@ dist/
 *.tfvars
 *.auto.tfvars.json
 errored.tfstate
-travel-planner/aws/automation/permissions.json
+travel-planner/frontend/test-results/
+travel-planner/frontend/playwright-report/

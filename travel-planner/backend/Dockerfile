@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && r
 RUN python -m pip uninstall -y pip setuptools
 COPY --from=build /install /usr/local
 ENV NLTK_DATA=/usr/local/share/nltk_data
-RUN python -m nltk.downloader -q -d /usr/local/share/nltk_data punkt punkt_tab
+RUN python -m nltk.downloader -q -d /usr/local/share/nltk_data punkt punkt_tab stopwords
 COPY app ./backend/app
 COPY rag_v2 ./backend/rag_v2
 EXPOSE 8002

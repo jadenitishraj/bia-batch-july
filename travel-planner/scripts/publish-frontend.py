@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def output(name):
-    return subprocess.check_output(['terraform', '-chdir=aws', 'output', '-raw', name], text=True).strip()
+    return subprocess.check_output(['terraform', '-chdir=terraform', 'output', '-raw', name], text=True).strip()
 
 
 def aws(*args):

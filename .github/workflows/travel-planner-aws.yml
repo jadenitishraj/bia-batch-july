@@ -22,6 +22,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,11 +32,28 @@ jobs:
         with:
           terraform_version: '1.10.5'
           terraform_wrapper: false
-      - name: Build frontend
+      - name: Frontend lint, browser tests, and build
         working-directory: travel-planner/frontend
-        run: npm ci && npm run build
+        run: |
+          npm ci
+          npm run lint
+          npx playwright install --with-deps chromium
+          npm test
+          npm run build
+      - name: Build backend test image
+        working-directory: travel-planner
+        run: docker build -t travel-planner-backend:test backend
+      - name: Backend tests without network or model calls
+        working-directory: travel-planner
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/backend/tests:/app/backend/tests:ro" \
+            -v "$PWD/backend/red_team:/app/backend/red_team:ro" \
+            -v "$PWD/backend/rag_v2-copy-manifest.json:/app/backend/rag_v2-copy-manifest.json:ro" \
+            -w /app/backend -e OPENAI_API_KEY=offline-test-key -e LANGSMITH_TRACING=false \
+            travel-planner-backend:test python -m unittest discover -s tests -v
       - name: Validate infrastructure
-        working-directory: travel-planner/aws
+        working-directory: travel-planner/terraform
         run: |
           terraform fmt -check
           terraform init -backend=false -input=false
@@ -72,22 +90,22 @@ jobs:
         with:
           node-version: '22'
       - name: Read existing Terraform deployment
-        run: terraform -chdir=aws init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
+        run: terraform -chdir=terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
       - uses: aws-actions/amazon-ecr-login@v2
       - name: Build and push backend image
         run: |
-          REPOSITORY=$(terraform -chdir=aws output -raw image_repository)
+          REPOSITORY=$(terraform -chdir=terraform output -raw image_repository)
           IMAGE="$REPOSITORY:${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker build -t "$IMAGE" backend
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Deploy backend to EKS
-        run: bash aws/deploy-backend.sh "$IMAGE"
+        run: bash scripts/deploy-backend.sh "$IMAGE"
       - name: Build and publish frontend
         run: |
           npm --prefix frontend ci
           npm --prefix frontend run build
-          python3 aws/publish-frontend.py
+          python3 scripts/publish-frontend.py
   off:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'off'
     runs-on: ubuntu-latest
@@ -114,5 +132,5 @@ jobs:
           version: v1.36.1
       - name: Remove classroom deployment
         run: |
-          terraform -chdir=aws init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
-          bash aws/off.sh
+          terraform -chdir=terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
+          bash scripts/off.sh

@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=${1:?Pass the ECR image address}
-REGION=$(terraform -chdir=aws output -raw region)
-CLUSTER=$(terraform -chdir=aws output -raw cluster_name)
-VPC=$(terraform -chdir=aws output -raw vpc_id)
-TARGET_GROUP=$(terraform -chdir=aws output -raw target_group)
-SETTINGS=$(terraform -chdir=aws output -raw settings_secret)
+REGION=$(terraform -chdir=terraform output -raw region)
+CLUSTER=$(terraform -chdir=terraform output -raw cluster_name)
+VPC=$(terraform -chdir=terraform output -raw vpc_id)
+TARGET_GROUP=$(terraform -chdir=terraform output -raw target_group)
+SETTINGS=$(terraform -chdir=terraform output -raw settings_secret)
 aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" --alias "$CLUSTER"
 kubectl --context "$CLUSTER" create namespace "$CLUSTER" --dry-run=client -o yaml | kubectl --context "$CLUSTER" apply -f -
 
@@ -26,7 +26,7 @@ export IMAGE TARGET_GROUP MANIFEST
 python3 - <<'PY'
 import os
 from pathlib import Path
-text = Path('aws/backend.yaml').read_text()
+text = Path('kubernetes/aws-backend.yaml').read_text()
 text = text.replace('__IMAGE__', os.environ['IMAGE']).replace('__TARGET_GROUP__', os.environ['TARGET_GROUP'])
 Path(os.environ['MANIFEST']).write_text(text)
 PY
