@@ -1,4 +1,17 @@
 # AWS Kubernetes setup for the backend only. Amplify hosts the frontend.
+# CORE WORDS AND WHERE TO FIND THEM:
+# Cluster: the complete EKS setup. Terraform creates it in terraform/main.tf.
+# Control plane: EKS runs Kubernetes' coordination services for this cluster.
+# Node: an EC2 machine that runs Pods. Terraform keeps one worker machine here.
+# Kubelet: the agent already running on each node. It runs the assigned Pods.
+# Deployment: the object below that keeps replicas: 1 backend Pod running.
+# Pod: the running unit described under Deployment -> template.
+# Container: the backend process described under template -> spec -> containers.
+# Service: the stable internal address defined after the Deployment.
+# Disk claim: the request for persistent storage defined before the Deployment.
+# Autoscaler: optional software that changes Pod or node counts. None is configured.
+# replicas: 1 fixes the Pod count. CPU/memory requests and limits do not scale it.
+# This YAML configures the app inside the cluster; it does not create EC2 nodes.
 # Each --- starts another Kubernetes object in this same file.
 # Use Kubernetes' storage configuration format.
 apiVersion: storage.k8s.io/v1
