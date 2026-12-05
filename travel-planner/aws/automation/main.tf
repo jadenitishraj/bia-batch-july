@@ -8,7 +8,8 @@ terraform {
 }
 variable "region" { default = "ap-south-1" }
 variable "name" { default = "bia-travel-classroom" }
-variable "repository" { default = "jadenitishraj/bia-batch-july" }
+# GitHub reports this repository's immutable OIDC subject prefix, including IDs.
+variable "github_subject_prefix" { default = "repo:jadenitishraj@19472841/bia-batch-july@1328816833" }
 provider "aws" {
   region = var.region
   default_tags { tags = { Project = var.name } }
@@ -25,7 +26,7 @@ resource "aws_iam_role" "github" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        "token.actions.githubusercontent.com:sub" = "repo:${var.repository}:environment:travel-planner-classroom"
+        "token.actions.githubusercontent.com:sub" = "${var.github_subject_prefix}:environment:travel-planner-classroom"
       } }
     }]
   })

@@ -284,14 +284,17 @@ spec:
     port: 8002
   targetGroupARN: __TARGET_GROUP__
   targetType: ip
-</code></pre></details><p>The image address changes with each release. The database and upload folders are mounted from the persistent volume.</p></section><section><small>09 · Persistent storage</small><h1>Replace the Pod.<br>Keep the documents.</h1><div class="flow"><div>Backend Pod</div><div>PersistentVolumeClaim</div><div>Encrypted gp3 EBS disk</div></div><div class="grid"><article><h3>On the disk</h3><p>Chroma vectors, BM25 keyword chunks, graph files, and uploaded documents.</p></article><article><h3>In browser memory</h3><p>Chat history is sent with follow-up messages. Refreshing clears it.</p></article></div><p>Pod replacement preserves this disk. The Off action deliberately removes the classroom disk and its uploaded data.</p></section><section><small>10 · HTTPS without buying a domain</small><h1>Use the AWS-generated addresses</h1><div class="flow"><div>Amplify HTTPS</div><div>CloudFront API HTTPS</div><div>Private VPC connection</div><div>Internal ALB</div><div>Kubernetes Service</div></div><p>CloudFront is used here for the API because the lesson does not buy a custom domain. Its private VPC origin reaches the load balancer. The frontend already has its own managed delivery through Amplify.</p><details><summary>Terraform: load balancer and generated API HTTPS</summary><pre><code>resource &quot;aws_security_group&quot; &quot;load_balancer&quot; {
+</code></pre></details><p>The image address changes with each release. The database and upload folders are mounted from the persistent volume.</p></section><section><small>09 · Persistent storage</small><h1>Replace the Pod.<br>Keep the documents.</h1><div class="flow"><div>Backend Pod</div><div>PersistentVolumeClaim</div><div>Encrypted gp3 EBS disk</div></div><div class="grid"><article><h3>On the disk</h3><p>Chroma vectors, BM25 keyword chunks, graph files, and uploaded documents.</p></article><article><h3>In browser memory</h3><p>Chat history is sent with follow-up messages. Refreshing clears it.</p></article></div><p>Pod replacement preserves this disk. The Off action deliberately removes the classroom disk and its uploaded data.</p></section><section><small>10 · HTTPS without buying a domain</small><h1>Use the AWS-generated addresses</h1><div class="flow"><div>Amplify HTTPS</div><div>CloudFront API HTTPS</div><div>Private VPC connection</div><div>Internal ALB</div><div>Kubernetes Service</div></div><p>CloudFront is used here for the API because the lesson does not buy a custom domain. Its private VPC origin reaches the load balancer. The frontend already has its own managed delivery through Amplify.</p><details><summary>Terraform: load balancer and generated API HTTPS</summary><pre><code>data &quot;aws_ec2_managed_prefix_list&quot; &quot;cloudfront&quot; {
+  name = &quot;com.amazonaws.global.cloudfront.origin-facing&quot;
+}
+resource &quot;aws_security_group&quot; &quot;load_balancer&quot; {
   name   = &quot;${var.name}-load-balancer&quot;
   vpc_id = module.network.vpc_id
   ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = &quot;tcp&quot;
-    cidr_blocks = [&quot;10.76.0.0/16&quot;]
+    from_port       = 80
+    to_port         = 80
+    protocol        = &quot;tcp&quot;
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
   egress {
     from_port   = 0
@@ -559,7 +562,8 @@ terraform {
 }
 variable &quot;region&quot; { default = &quot;ap-south-1&quot; }
 variable &quot;name&quot; { default = &quot;bia-travel-classroom&quot; }
-variable &quot;repository&quot; { default = &quot;jadenitishraj/bia-batch-july&quot; }
+# GitHub reports this repository&#x27;s immutable OIDC subject prefix, including IDs.
+variable &quot;github_subject_prefix&quot; { default = &quot;repo:jadenitishraj@19472841/bia-batch-july@1328816833&quot; }
 provider &quot;aws&quot; {
   region = var.region
   default_tags { tags = { Project = var.name } }
@@ -576,7 +580,7 @@ resource &quot;aws_iam_role&quot; &quot;github&quot; {
       Action    = &quot;sts:AssumeRoleWithWebIdentity&quot;
       Condition = { StringEquals = {
         &quot;token.actions.githubusercontent.com:aud&quot; = &quot;sts.amazonaws.com&quot;
-        &quot;token.actions.githubusercontent.com:sub&quot; = &quot;repo:${var.repository}:environment:travel-planner-classroom&quot;
+        &quot;token.actions.githubusercontent.com:sub&quot; = &quot;${var.github_subject_prefix}:environment:travel-planner-classroom&quot;
       } }
     }]
   })
@@ -625,6 +629,7 @@ resource &quot;aws_budgets_budget&quot; &quot;classroom&quot; {
   depends_on = [aws_sns_topic_policy.budget]
 }
 </code></pre></details><p>OpenAI usage is charged separately from AWS and needs separate monitoring. Any email verification requested by AWS must be completed before relying on delivery.</p></section><section><small>14 · Understand the bill</small><h1>Running resources create charges</h1><div class="grid"><article><h3>Main hourly costs</h3><p>EKS control plane, one worker, load balancer, and public IPv4 address.</p></article><article><h3>Storage and usage</h3><p>EBS, ECR, Secrets Manager, data transfer, frontend delivery, and API delivery.</p></article><article><h3>After the class</h3><p>Closing a browser does not remove infrastructure. Use the Off workflow and verify completion.</p></article></div><p>The $30 budget is a notification setting, not the price of this deployment. Actual costs depend on runtime and traffic. Checked Mumbai baseline: about $0.1513 per hour, or $3.63 for 24 hours, before storage, request and transfer charges, taxes, and OpenAI usage. Rates checked 5 December 2026; see aws/cost-estimate.json.</p></section><section><small>15 · Switch off</small><h1>One manual action removes the classroom stack</h1><pre><code>GitHub → Actions → Travel Planner AWS Classroom
+Select branch: codex/travel-planner-aws-classroom
 Run workflow → action: off</code></pre><p>The script removes the app namespace, waits for the document disk to be deleted, then runs Terraform destroy. AWS may take several minutes to finish removing resources.</p><details><summary>Off script</summary><pre><code>#!/usr/bin/env bash
 # This removes the classroom deployment AND its uploaded documents.
 set -euo pipefail
@@ -632,8 +637,8 @@ cd &quot;$(dirname &quot;$0&quot;)/..&quot;
 CLUSTER=$(terraform -chdir=aws output -raw cluster_name)
 REGION=$(terraform -chdir=aws output -raw region)
 aws eks update-kubeconfig --name &quot;$CLUSTER&quot; --region &quot;$REGION&quot; --alias &quot;$CLUSTER&quot;
-VOLUMES=$(kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; get pvc -o jsonpath=&#x27;{.items[*].spec.volumeName}&#x27;)
-kubectl --context &quot;$CLUSTER&quot; delete namespace &quot;$CLUSTER&quot; --wait=true --timeout=5m
+VOLUMES=$(kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; get pvc --ignore-not-found -o jsonpath=&#x27;{.items[*].spec.volumeName}&#x27;)
+kubectl --context &quot;$CLUSTER&quot; delete namespace &quot;$CLUSTER&quot; --ignore-not-found --wait=true --timeout=5m
 for VOLUME in $VOLUMES; do
   kubectl --context &quot;$CLUSTER&quot; wait --for=delete &quot;pv/$VOLUME&quot; --timeout=5m
 done

@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 CLUSTER=$(terraform -chdir=aws output -raw cluster_name)
 REGION=$(terraform -chdir=aws output -raw region)
 aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" --alias "$CLUSTER"
-VOLUMES=$(kubectl --context "$CLUSTER" -n "$CLUSTER" get pvc -o jsonpath='{.items[*].spec.volumeName}')
-kubectl --context "$CLUSTER" delete namespace "$CLUSTER" --wait=true --timeout=5m
+VOLUMES=$(kubectl --context "$CLUSTER" -n "$CLUSTER" get pvc --ignore-not-found -o jsonpath='{.items[*].spec.volumeName}')
+kubectl --context "$CLUSTER" delete namespace "$CLUSTER" --ignore-not-found --wait=true --timeout=5m
 for VOLUME in $VOLUMES; do
   kubectl --context "$CLUSTER" wait --for=delete "pv/$VOLUME" --timeout=5m
 done

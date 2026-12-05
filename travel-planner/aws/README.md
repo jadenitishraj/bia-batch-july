@@ -72,7 +72,9 @@ the existing RAG store; this deployment does not change its indexing behavior.
 
 The repository needs a shared GitHub OIDC provider in AWS. Reuse an existing one.
 After applying the main stack, generate a policy for its resource ARNs and create
-the separate automation role. Set `repository` if teaching from another repo.
+the separate automation role. Set `github_subject_prefix` if using another repo.
+Read its exact value with `gh api repos/OWNER/REPO/actions/oidc/customization/sub`;
+this repository uses GitHub's immutable subject format with repository IDs.
 
 ```sh
 python3 aws/automation/make-permissions.py
@@ -96,7 +98,9 @@ again and refresh the automation permissions before the next class.
 
 ## The Off button
 
-In the same workflow choose **off**. It deletes the namespace and its document
+In the same workflow select branch **codex/travel-planner-aws-classroom** and
+choose **off**. Until this PR is merged, choose that branch for Deploy too.
+It deletes the namespace and its document
 volume, waits for disk removal, then runs Terraform destroy. Local alternative:
 
 ```sh
