@@ -20,6 +20,100 @@
 volumes:
   documents:
   uploads:
+</code></pre></details><details><summary>Local Kubernetes: backend and disk</summary><pre><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: travel-planner-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-backend
+spec:
+  # Keep one backend while the document library uses a local database.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: travel-planner-backend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-backend
+    spec:
+      containers:
+        - name: backend
+          image: travel-planner-backend:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8002
+          volumeMounts:
+            - name: settings
+              mountPath: /app/.env
+              subPath: .env
+              readOnly: true
+            - name: data
+              mountPath: /app/backend/rag_v2/.global_storage
+              subPath: documents
+            - name: data
+              mountPath: /app/backend/uploads
+              subPath: uploads
+      volumes:
+        - name: settings
+          secret:
+            secretName: travel-planner-settings
+        - name: data
+          persistentVolumeClaim:
+            claimName: travel-planner-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-backend
+spec:
+  selector:
+    app: travel-planner-backend
+  ports:
+    - port: 8002
+      targetPort: 8002
+</code></pre></details><details><summary>Local Kubernetes: frontend and Service</summary><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-frontend
+spec:
+  # Change this number to show multiple frontend Pods in class.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: travel-planner-frontend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: travel-planner-frontend:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-frontend
+spec:
+  selector:
+    app: travel-planner-frontend
+  ports:
+    - port: 80
+      targetPort: 80
 </code></pre></details></section><section><small>04 · Build once</small><h1>A Docker image packages the backend</h1><p>The build stage installs a compiler for the BM25 library. The final stage copies installed libraries, leaving the compiler behind. Language data is included during the build so startup does not download it again.</p><details><summary>Backend Dockerfile</summary><pre><code>FROM python:3.11-slim AS build
 WORKDIR /app
 RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends build-essential
