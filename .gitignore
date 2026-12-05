@@ -22,3 +22,14 @@ dist/
 .vscode/
 .idea/
 .ipynb_checkpoints/
+
+# Terraform keeps infrastructure state and local values outside Git.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.auto.tfvars.json
+errored.tfstate
+travel-planner/frontend/test-results/
+travel-planner/frontend/playwright-report/
