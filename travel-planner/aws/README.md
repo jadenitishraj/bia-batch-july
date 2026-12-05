@@ -81,9 +81,9 @@ terraform -chdir=aws/automation apply
 terraform -chdir=aws/automation output role_arn
 ```
 
-Give that role access to this EKS cluster through an EKS access entry and the
-`AmazonEKSClusterAdminPolicy` cluster access policy. This is Kubernetes access
-to this classroom cluster, not AWS administrator access.
+The automation Terraform also grants that role Kubernetes access through an EKS
+access entry. This is access to this classroom cluster, not AWS administrator
+access. Refresh this automation stack after recreating the main infrastructure.
 
 Set repository variables `TRAVEL_CLASSROOM_STATE_BUCKET` and
 `TRAVEL_CLASSROOM_ROLE_ARN`. The workflow uses the `travel-planner-classroom`

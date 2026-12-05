@@ -36,4 +36,15 @@ resource "aws_iam_role_policy" "deployment" {
   role   = aws_iam_role.github.name
   policy = file("${path.module}/permissions.json")
 }
+resource "aws_eks_access_entry" "github" {
+  cluster_name  = var.name
+  principal_arn = aws_iam_role.github.arn
+}
+resource "aws_eks_access_policy_association" "github" {
+  cluster_name  = var.name
+  principal_arn = aws_iam_role.github.arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope { type = "cluster" }
+  depends_on = [aws_eks_access_entry.github]
+}
 output "role_arn" { value = aws_iam_role.github.arn }
