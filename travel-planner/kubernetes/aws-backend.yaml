@@ -1,92 +1,185 @@
+# AWS Kubernetes setup for the backend only. Amplify hosts the frontend.
+# Each --- starts another Kubernetes object in this same file.
+# Use Kubernetes' storage configuration format.
 apiVersion: storage.k8s.io/v1
+# Define how Kubernetes should create an AWS disk.
 kind: StorageClass
+# Give this storage configuration a name.
 metadata:
+  # The disk request below refers to this name.
   name: bia-travel-classroom-gp3
+# Ask the installed AWS EBS driver to create and attach disks.
 provisioner: ebs.csi.aws.com
+# Settings passed to the AWS disk driver.
 parameters:
+  # Use AWS's gp3 SSD disk type.
   type: gp3
+  # Encrypt the data stored on the disk.
   encrypted: "true"
+# Choose the disk's availability zone after Kubernetes chooses a node for the Pod.
 volumeBindingMode: WaitForFirstConsumer
+# Deleting the disk claim also deletes its AWS disk. Replacing a Pod does not.
 reclaimPolicy: Delete
+# Start a separate object: our request for document storage.
 ---
+# Use Kubernetes' standard object format for a disk claim.
 apiVersion: v1
+# Request a persistent disk for the application.
 kind: PersistentVolumeClaim
+# Identify this disk claim.
 metadata:
+  # The backend's data volume uses this claim name below.
   name: travel-planner-data
+# Describe the storage we want.
 spec:
+  # Allow this disk to be mounted for writing by one node at a time.
   accessModes: [ReadWriteOnce]
+  # Specify the amount of storage requested.
   resources:
+    # This is a disk-size request, not a CPU or memory request.
     requests:
+      # Request a two-gibibyte disk for indexes and uploaded documents.
       storage: 2Gi
+  # Use the encrypted gp3 configuration defined above.
   storageClassName: bia-travel-classroom-gp3
+# Start a separate object: the instructions for running the backend Pod.
 ---
+# Use Kubernetes' Deployment format.
 apiVersion: apps/v1
+# A Deployment keeps the requested number of app Pods running.
 kind: Deployment
+# Identify this Deployment.
 metadata:
+  # Deployment commands use this name when updating or checking the backend.
   name: travel-planner-backend
+# Describe how the backend should run.
 spec:
-  # Keep one backend while the document library uses a local database.
+  # Keep one backend Pod. This is a fixed count, not automatic scaling.
+  # Chroma is a local database here, so keep one backend writer.
   replicas: 1
+  # Choose how to replace the Pod during an update.
   strategy:
+    # Stop the old Pod before starting its replacement on the same document disk.
     type: Recreate
+  # Tell the Deployment which Pods belong to it.
   selector:
+    # Match the following label on the Pods.
     matchLabels:
+      # Pods carrying this label are our backend Pods.
       app: travel-planner-backend
+  # The template describes each Pod this Deployment creates.
   template:
+    # Set identifying information on the new Pod.
     metadata:
+      # Labels let the Deployment and Service find this Pod.
       labels:
+        # Match the Deployment selector above and the Service selector below.
         app: travel-planner-backend
+    # Describe what runs inside this Pod.
     spec:
+      # List the containers in this Pod. We have one backend container.
       containers:
+        # Give the container a readable name.
         - name: backend
+          # The deployment script replaces this with the built image's ECR address.
           image: __IMAGE__
+          # Download the image if this node does not already have it.
           imagePullPolicy: IfNotPresent
+          # Document the network port the backend listens on inside the container.
           ports:
+            # Uvicorn starts FastAPI on this port in the backend Dockerfile.
             - containerPort: 8002
+          # Check whether this container is ready before routing Service traffic to it.
           readinessProbe:
+            # Request the backend health endpoint on its container port.
             httpGet: {path: /api/health, port: 8002}
+            # Run the readiness check every five seconds.
             periodSeconds: 5
+          # Describe CPU and memory needs. These settings DO NOT enable autoscaling.
           resources:
+            # Reserve a quarter CPU core and 1 GiB of memory when scheduling the Pod.
+            # 250m means 250 millicores. This line does not set a CPU usage ceiling.
             requests: {cpu: 250m, memory: 1Gi}
+            # Allow up to 2 GiB of memory. Exceeding it can terminate the container.
+            # No CPU limit is specified, so spare CPU may be used when available.
             limits: {memory: 2Gi}
+          # Attach settings and persistent storage at paths the app already uses.
           volumeMounts:
+            # Select the settings volume defined later in this Pod specification.
             - name: settings
+              # The app reads its private settings from this file.
               mountPath: /app/.env
+              # Mount only the .env file from the Secret, not the whole folder.
               subPath: .env
+              # The app can read its settings but cannot write to this mounted file.
               readOnly: true
+            # Select the persistent document disk.
             - name: data
+              # Store Chroma and the other search indexes at this existing app path.
               mountPath: /app/backend/rag_v2/.global_storage
+              # Use the documents folder on the disk for those indexes.
               subPath: documents
+            # Reuse the same persistent disk for uploaded source files.
             - name: data
+              # The existing upload code writes source documents here.
               mountPath: /app/backend/uploads
+              # Keep uploads in their own folder on the disk.
               subPath: uploads
+      # Define the storage sources used by volumeMounts above.
       volumes:
+        # This volume supplies the private settings file.
         - name: settings
+          # Read the settings from a Kubernetes Secret, not from this YAML file.
           secret:
+            # The deployment script creates this Secret from AWS Secrets Manager.
             secretName: travel-planner-settings
+        # This volume supplies the persistent document disk.
         - name: data
+          # Use an existing persistent disk claim.
           persistentVolumeClaim:
+            # Refer to the two-gibibyte claim defined earlier in this file.
             claimName: travel-planner-data
+# Start a separate object: the stable internal address for the backend Pods.
 ---
+# Use Kubernetes' standard Service format.
 apiVersion: v1
+# A Service gives the backend a stable internal network address.
 kind: Service
+# Identify this Service.
 metadata:
+  # Other Kubernetes resources can find the backend Service by this name.
   name: travel-planner-backend
+# Describe which Pods receive the Service's requests.
 spec:
+  # Find Pods using their labels.
   selector:
+    # Send requests only to Pods with the backend label.
     app: travel-planner-backend
+  # Define the Service's network port and destination port.
   ports:
+    # The Service accepts requests on this port.
     - port: 8002
+      # Forward them to the backend container's port.
       targetPort: 8002
-
+# Start a separate object: the link between the AWS load balancer and our Service.
 ---
+# Use the extra object type installed by the AWS Load Balancer Controller.
 apiVersion: elbv2.k8s.aws/v1beta1
+# Register this Service's Pod IP addresses with an existing AWS target group.
 kind: TargetGroupBinding
+# Identify this load-balancer connection.
 metadata:
+  # Give this binding a name so we can inspect it in Kubernetes.
   name: travel-planner-api
+# Describe which Service and AWS target group should be connected.
 spec:
+  # Select the Kubernetes Service defined above.
   serviceRef:
+    # Use our backend Service by name.
     name: travel-planner-backend
+    # Use the port exposed by that Service.
     port: 8002
+  # The deployment script inserts the target group's AWS identifier from Terraform.
   targetGroupARN: __TARGET_GROUP__
+  # Register Pod IPs as targets rather than whole EC2 machines.
   targetType: ip
