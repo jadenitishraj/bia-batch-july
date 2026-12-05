@@ -1,0 +1,10 @@
+output "region" { value = var.region }
+output "cluster_name" { value = module.cluster.cluster_name }
+output "vpc_id" { value = module.network.vpc_id }
+output "image_repository" { value = aws_ecr_repository.backend.repository_url }
+output "settings_secret" { value = aws_secretsmanager_secret.settings.arn }
+output "target_group" { value = aws_lb_target_group.api.arn }
+output "frontend_app" { value = aws_amplify_app.frontend.id }
+output "frontend_url" { value = "https://${aws_amplify_branch.frontend.branch_name}.${aws_amplify_app.frontend.default_domain}" }
+output "api_url" { value = "https://${aws_cloudfront_distribution.api.domain_name}" }
+output "budget_topic" { value = aws_sns_topic.budget.arn }

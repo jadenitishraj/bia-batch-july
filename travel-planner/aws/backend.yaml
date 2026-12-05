@@ -1,0 +1,92 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: bia-travel-classroom-gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: travel-planner-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+  storageClassName: bia-travel-classroom-gp3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-backend
+spec:
+  # Keep one backend while the document library uses a local database.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: travel-planner-backend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-backend
+    spec:
+      containers:
+        - name: backend
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8002
+          readinessProbe:
+            httpGet: {path: /api/health, port: 8002}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - name: settings
+              mountPath: /app/.env
+              subPath: .env
+              readOnly: true
+            - name: data
+              mountPath: /app/backend/rag_v2/.global_storage
+              subPath: documents
+            - name: data
+              mountPath: /app/backend/uploads
+              subPath: uploads
+      volumes:
+        - name: settings
+          secret:
+            secretName: travel-planner-settings
+        - name: data
+          persistentVolumeClaim:
+            claimName: travel-planner-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-backend
+spec:
+  selector:
+    app: travel-planner-backend
+  ports:
+    - port: 8002
+      targetPort: 8002
+
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: travel-planner-api
+spec:
+  serviceRef:
+    name: travel-planner-backend
+    port: 8002
+  targetGroupARN: __TARGET_GROUP__
+  targetType: ip

@@ -1,0 +1,22 @@
+{
+  "region": "ap-south-1",
+  "checked": "2026-12-05",
+  "hourly_components_usd": {
+    "ec2": "0.0224000000",
+    "alb": "0.0239000000",
+    "eks": "0.10",
+    "public_ipv4": "0.005"
+  },
+  "baseline_hourly_usd": "0.1513000000",
+  "baseline_24_hours_usd": "3.6312000000",
+  "baseline_730_hours_usd": "110.4490000000",
+  "excludes": [
+    "storage",
+    "ALB capacity units",
+    "data transfer and requests",
+    "Secrets Manager",
+    "CloudWatch logs",
+    "taxes",
+    "OpenAI API usage"
+  ]
+}

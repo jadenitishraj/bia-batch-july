@@ -7,6 +7,9 @@ The UI renders the exact `final_plan` string produced by the graph, with collaps
 
 ## Local setup
 
+For separate frontend and backend containers, see [Docker and local Kubernetes](DOCKER.md).
+For the classroom cloud deployment and Off workflow, see [AWS setup](aws/README.md).
+
 Requires Python 3.11+ and Node.js 20+.
 
 From this folder:

@@ -1,0 +1,39 @@
+# Run once after the main stack. This login role survives the classroom Off action.
+terraform {
+  required_version = ">= 1.10"
+  backend "s3" {}
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.71" }
+  }
+}
+variable "region" { default = "ap-south-1" }
+variable "name" { default = "bia-travel-classroom" }
+variable "repository" { default = "jadenitishraj/bia-batch-july" }
+provider "aws" {
+  region = var.region
+  default_tags { tags = { Project = var.name } }
+}
+# Reuse the account's shared GitHub provider; never replace or delete it.
+data "aws_iam_openid_connect_provider" "github" { url = "https://token.actions.githubusercontent.com" }
+resource "aws_iam_role" "github" {
+  name = "${var.name}-github"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = data.aws_iam_openid_connect_provider.github.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = { StringEquals = {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = "repo:${var.repository}:environment:travel-planner-classroom"
+      } }
+    }]
+  })
+}
+# Generated from this deployment's state, containing resource ARNs, never API keys.
+resource "aws_iam_role_policy" "deployment" {
+  name   = "classroom-deploy-and-off"
+  role   = aws_iam_role.github.name
+  policy = file("${path.module}/permissions.json")
+}
+output "role_arn" { value = aws_iam_role.github.arn }

@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: travel-planner-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-backend
+spec:
+  # Keep one backend while the document library uses a local database.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: travel-planner-backend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-backend
+    spec:
+      containers:
+        - name: backend
+          image: travel-planner-backend:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8002
+          volumeMounts:
+            - name: settings
+              mountPath: /app/.env
+              subPath: .env
+              readOnly: true
+            - name: data
+              mountPath: /app/backend/rag_v2/.global_storage
+              subPath: documents
+            - name: data
+              mountPath: /app/backend/uploads
+              subPath: uploads
+      volumes:
+        - name: settings
+          secret:
+            secretName: travel-planner-settings
+        - name: data
+          persistentVolumeClaim:
+            claimName: travel-planner-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-backend
+spec:
+  selector:
+    app: travel-planner-backend
+  ports:
+    - port: 8002
+      targetPort: 8002

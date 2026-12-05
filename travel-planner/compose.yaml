@@ -1,0 +1,20 @@
+services:
+  travel-planner-backend:
+    build: ./backend
+    image: travel-planner-backend:local
+    env_file: .env
+    ports:
+      - "127.0.0.1:18002:8002"
+    volumes:
+      - documents:/app/backend/rag_v2/.global_storage
+      - uploads:/app/backend/uploads
+  travel-planner-frontend:
+    build: ./frontend
+    image: travel-planner-frontend:local
+    ports:
+      - "127.0.0.1:15174:80"
+    depends_on:
+      - travel-planner-backend
+volumes:
+  documents:
+  uploads:

@@ -1,0 +1,633 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travel Planner · AWS Deployment and Cost Control</title><style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191f2a;--ink:#edf2f7;--muted:#b1becd;--accent:#8bd8b7;--line:#334052}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.6 system-ui,sans-serif}header{padding:18px 5vw;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:20px;font-size:14px;color:var(--muted)}main{max-width:1240px;margin:auto;padding:55px 5vw 120px}section{display:none}section.active{display:block}small{color:var(--accent);font-size:15px;letter-spacing:.08em;text-transform:uppercase}h1{font-family:Georgia,serif;font-size:clamp(32px,5vw,66px);line-height:1.12;margin:18px 0 30px;font-weight:400}h3{font-size:23px;margin:0 0 12px}p{color:var(--muted);max-width:1050px}a{color:var(--accent)}.lead{font-size:26px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:25px 0}.grid article{padding:22px;background:var(--panel);border-top:3px solid var(--accent);border-radius:6px}.grid p{margin:0;font-size:19px}.flow{display:flex;flex-wrap:wrap;gap:12px;margin:32px 0}.flow>div{flex:1;min-width:155px;background:var(--panel);padding:20px;font-size:18px;border-bottom:3px solid var(--accent)}.flow>div:not(:last-child)::after{content:' →';color:var(--accent)}.nest{padding:14px 20px;border:1px solid var(--line);margin:10px 0;background:rgba(139,216,183,.03)}.nest p{margin:5px 0}.takeaway{padding:15px 20px;border-left:4px solid var(--accent);background:var(--panel)}details{margin:16px 0;border:1px solid var(--line);border-radius:6px;padding:14px 18px}summary{cursor:pointer;color:var(--accent);font-size:18px;overflow-wrap:anywhere}pre{max-width:100%;overflow:auto;background:#090d13;padding:20px;border-radius:6px;font:15px/1.6 ui-monospace,Menlo,monospace;tab-size:2}footer{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:22px;padding:15px;background:var(--bg);border-top:1px solid var(--line)}button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px 22px;font:16px system-ui;cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid var(--accent)}button:disabled{opacity:.35;cursor:default}#count{min-width:75px;text-align:center;font-size:15px}li{margin:12px 0}@media(max-width:600px){main{padding-top:25px}header{font-size:12px}.flow{display:grid;grid-template-columns:1fr}.flow>div{min-width:0}pre{font-size:13px;padding:12px}footer{gap:10px}button{padding:10px 14px}}@media print{header,footer{display:none}section,section.active{display:block;break-after:page}main{padding:0}details:not([open])>pre{display:block}body{background:white;color:black}p,small{color:#222}pre,.grid article,.flow>div{background:#eee;color:#111}details{break-inside:avoid}}
+</style></head><body><header><span>BIA July · Travel Planner</span><span>AWS deployment + cost control · Student lesson</span></header><main><section><small>BIA July · Deployment & cost control</small><h1>Take Travel Planner<br>from laptop to AWS</h1><p class="lead">One frontend. One backend. One persistent document library.</p><div class="flow"><div>Vite frontend<br><b>Amplify</b></div><div>HTTPS API<br><b>CloudFront</b></div><div>Private load balancer<br><b>ALB</b></div><div>Backend + RAG + Chroma<br><b>EKS Pod + disk</b></div></div><p>Use the arrow keys or the buttons below. Expand a source file whenever students want to see the real code.</p></section><section><small>01 · The problem</small><h1>It works on my laptop.<br>How does a student open it?</h1><div class="grid"><article><h3>Frontend</h3><p>The browser needs HTML, CSS, JavaScript, and an HTTPS address.</p></article><article><h3>Backend</h3><p>The Python API needs a running machine, model settings, and a network address.</p></article><article><h3>Documents</h3><p>The uploaded files and search indexes must survive a Pod replacement.</p></article></div><p class="takeaway">Deploy the parts that already work. Keep the planning, RAG, and guardrail code together.</p></section><section><small>02 · Vocabulary</small><h1>Give every tool one job</h1><div class="grid"><article><h3>Terraform</h3><p>Creates and records the AWS infrastructure.</p></article><article><h3>GitHub Actions</h3><p>Runs checks, builds images, and releases the app.</p></article><article><h3>Docker and ECR</h3><p>Docker packages the backend. ECR stores the image.</p></article><article><h3>Amplify Hosting</h3><p>Publishes the finished frontend files.</p></article><article><h3>EKS</h3><p>Runs Kubernetes and the backend Pod.</p></article><article><h3>AWS Budgets</h3><p>Compares account spending with alert thresholds.</p></article></div></section><section><small>03 · Start locally</small><h1>Two local containers</h1><div class="flow"><div>Browser</div><div>Frontend container<br>Nginx</div><div>Backend container<br>FastAPI</div></div><p>The local Docker lesson runs both parts as containers. In AWS, Amplify serves the static frontend, so only the backend needs a container.</p><details><summary>Local Docker Compose: two services</summary><pre><code>services:
+  travel-planner-backend:
+    build: ./backend
+    image: travel-planner-backend:local
+    env_file: .env
+    ports:
+      - &quot;127.0.0.1:18002:8002&quot;
+    volumes:
+      - documents:/app/backend/rag_v2/.global_storage
+      - uploads:/app/backend/uploads
+  travel-planner-frontend:
+    build: ./frontend
+    image: travel-planner-frontend:local
+    ports:
+      - &quot;127.0.0.1:15174:80&quot;
+    depends_on:
+      - travel-planner-backend
+volumes:
+  documents:
+  uploads:
+</code></pre></details></section><section><small>04 · Build once</small><h1>A Docker image packages the backend</h1><p>The build stage installs a compiler for the BM25 library. The final stage copies installed libraries, leaving the compiler behind. Language data is included during the build so startup does not download it again.</p><details><summary>Backend Dockerfile</summary><pre><code>FROM python:3.11-slim AS build
+WORKDIR /app
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends build-essential
+COPY requirements.txt ./requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --prefix=/install -r requirements.txt
+
+FROM python:3.11-slim
+WORKDIR /app
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends libstdc++6 &amp;&amp; rm -rf /var/lib/apt/lists/*
+# The copied dependencies include newer pip and setuptools metadata.
+RUN python -m pip uninstall -y pip setuptools
+COPY --from=build /install /usr/local
+ENV NLTK_DATA=/usr/local/share/nltk_data
+RUN python -m nltk.downloader -q -d /usr/local/share/nltk_data punkt punkt_tab
+COPY app ./backend/app
+COPY rag_v2 ./backend/rag_v2
+EXPOSE 8002
+CMD [&quot;uvicorn&quot;, &quot;app.main:app&quot;, &quot;--app-dir&quot;, &quot;backend&quot;, &quot;--host&quot;, &quot;0.0.0.0&quot;, &quot;--port&quot;, &quot;8002&quot;]
+</code></pre></details><details><summary>Frontend Dockerfile: Node builds, Nginx serves</summary><pre><code># Node builds the frontend; the final image only needs its static files.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
+</code></pre></details></section><section><small>05 · Infrastructure as code</small><h1>Read the settings before applying</h1><p>Use standard AWS modules for the network and EKS boilerplate. The classroom settings are visible: two public subnets, no NAT gateway, and exactly one worker.</p><details><summary>Terraform: network and one-worker cluster</summary><pre><code># Standard modules keep the classroom settings visible without repeating AWS boilerplate.
+module &quot;network&quot; {
+  source                  = &quot;terraform-aws-modules/vpc/aws&quot;
+  version                 = &quot;6.9.0&quot;
+  name                    = var.name
+  cidr                    = &quot;10.76.0.0/16&quot;
+  azs                     = slice(data.aws_availability_zones.available.names, 0, 2)
+  public_subnets          = [&quot;10.76.1.0/24&quot;, &quot;10.76.2.0/24&quot;]
+  map_public_ip_on_launch = true
+  enable_nat_gateway      = false
+  public_subnet_tags      = { &quot;kubernetes.io/role/elb&quot; = &quot;1&quot; }
+  tags                    = { Project = var.name }
+}
+module &quot;cluster&quot; {
+  source                                   = &quot;terraform-aws-modules/eks/aws&quot;
+  version                                  = &quot;21.30.2&quot;
+  name                                     = var.name
+  kubernetes_version                       = &quot;1.36&quot;
+  endpoint_public_access                   = true
+  enable_cluster_creator_admin_permissions = true
+  create_kms_key                           = false
+  encryption_config                        = null
+  vpc_id                                   = module.network.vpc_id
+  subnet_ids                               = module.network.public_subnets
+  upgrade_policy                           = { support_type = &quot;STANDARD&quot; }
+  eks_managed_node_groups = {
+    classroom = {
+      ami_type                   = &quot;AL2023_ARM_64_STANDARD&quot;
+      instance_types             = [&quot;t4g.medium&quot;]
+      min_size                   = 1
+      max_size                   = 1
+      desired_size               = 1
+      iam_role_attach_cni_policy = true
+    }
+  }
+  addons = {
+    vpc-cni                = { before_compute = true }
+    kube-proxy             = { before_compute = true }
+    coredns                = {}
+    eks-pod-identity-agent = {}
+    aws-ebs-csi-driver = {
+      pod_identity_association = [{ role_arn = aws_iam_role.disk.arn, service_account = &quot;ebs-csi-controller-sa&quot; }]
+    }
+  }
+  node_security_group_additional_rules = {
+    api = { type = &quot;ingress&quot;, protocol = &quot;tcp&quot;, from_port = 8002, to_port = 8002, source_security_group_id = aws_security_group.load_balancer.id }
+  }
+  tags = { Project = var.name }
+}
+</code></pre></details><details><summary>Terraform: provider and classroom variables</summary><pre><code>terraform {
+  required_version = &quot;&gt;= 1.10&quot;
+  backend &quot;s3&quot; {}
+  required_providers {
+    aws = { source = &quot;hashicorp/aws&quot;, version = &quot;~&gt; 6.71&quot; }
+  }
+}
+provider &quot;aws&quot; {
+  region = var.region
+  default_tags { tags = { Project = var.name, Purpose = &quot;classroom&quot; } }
+}
+variable &quot;region&quot; { default = &quot;ap-south-1&quot; }
+variable &quot;name&quot; { default = &quot;bia-travel-classroom&quot; }
+variable &quot;budget_usd&quot; { default = 30 }
+variable &quot;budget_email&quot; {
+  default   = &quot;&quot;
+  sensitive = true
+}
+data &quot;aws_caller_identity&quot; &quot;current&quot; {}
+data &quot;aws_availability_zones&quot; &quot;available&quot; { state = &quot;available&quot; }
+</code></pre></details><pre><code>terraform init
+terraform validate
+terraform plan
+terraform apply</code></pre><p>Apply creates billable resources. A successful validation only checks configuration, not a live deployment.</p></section><section><small>06 · Publish the frontend</small><h1>Vite becomes static files</h1><div class="flow"><div>npm run build</div><div>frontend/dist</div><div>Amplify upload</div><div>Generated HTTPS URL</div></div><p>GitHub Actions builds the frontend. Amplify receives the ZIP and serves it without a second build. The API rewrite forwards browser API requests to the HTTPS backend address.</p><details><summary>Terraform: Amplify, ECR, and settings storage</summary><pre><code>resource &quot;aws_ecr_repository&quot; &quot;backend&quot; {
+  name                 = &quot;${var.name}-backend&quot;
+  image_tag_mutability = &quot;IMMUTABLE&quot;
+  force_delete         = true
+  image_scanning_configuration { scan_on_push = true }
+}
+resource &quot;aws_secretsmanager_secret&quot; &quot;settings&quot; {
+  name                    = &quot;${var.name}-settings&quot;
+  recovery_window_in_days = 0
+}
+resource &quot;aws_amplify_app&quot; &quot;frontend&quot; {
+  name     = var.name
+  platform = &quot;WEB&quot;
+  # GitHub Actions uploads the built frontend. Amplify does not rebuild it.
+  custom_rule {
+    source = &quot;/api/&lt;*&gt;&quot;
+    target = &quot;https://${aws_cloudfront_distribution.api.domain_name}/api/&lt;*&gt;&quot;
+    status = &quot;200&quot;
+  }
+}
+resource &quot;aws_amplify_branch&quot; &quot;frontend&quot; {
+  app_id            = aws_amplify_app.frontend.id
+  branch_name       = &quot;classroom&quot;
+  enable_auto_build = false
+}
+</code></pre></details><details><summary>Publish the finished frontend</summary><pre><code>&quot;&quot;&quot;Upload the Vite build to Amplify without asking Amplify to rebuild it.&quot;&quot;&quot;
+import json
+import subprocess
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+
+def output(name):
+    return subprocess.check_output([&#x27;terraform&#x27;, &#x27;-chdir=aws&#x27;, &#x27;output&#x27;, &#x27;-raw&#x27;, name], text=True).strip()
+
+
+def aws(*args):
+    return json.loads(subprocess.check_output([&#x27;aws&#x27;, &#x27;amplify&#x27;, *args, &#x27;--region&#x27;, output(&#x27;region&#x27;), &#x27;--output&#x27;, &#x27;json&#x27;], text=True))
+
+
+app = output(&#x27;frontend_app&#x27;)
+deployment = aws(&#x27;create-deployment&#x27;, &#x27;--app-id&#x27;, app, &#x27;--branch-name&#x27;, &#x27;classroom&#x27;)
+with tempfile.TemporaryDirectory() as directory:
+    archive = Path(directory) / &#x27;frontend.zip&#x27;
+    with zipfile.ZipFile(archive, &#x27;w&#x27;, zipfile.ZIP_DEFLATED) as bundle:
+        for path in Path(&#x27;frontend/dist&#x27;).rglob(&#x27;*&#x27;):
+            if path.is_file():
+                bundle.write(path, path.relative_to(&#x27;frontend/dist&#x27;))
+    request = urllib.request.Request(deployment[&#x27;zipUploadUrl&#x27;], data=archive.read_bytes(), method=&#x27;PUT&#x27;)
+    with urllib.request.urlopen(request, timeout=120):
+        pass
+aws(&#x27;start-deployment&#x27;, &#x27;--app-id&#x27;, app, &#x27;--branch-name&#x27;, &#x27;classroom&#x27;, &#x27;--job-id&#x27;, deployment[&#x27;jobId&#x27;])
+for _ in range(60):
+    job = aws(&#x27;get-job&#x27;, &#x27;--app-id&#x27;, app, &#x27;--branch-name&#x27;, &#x27;classroom&#x27;, &#x27;--job-id&#x27;, deployment[&#x27;jobId&#x27;])
+    status = job[&#x27;job&#x27;][&#x27;summary&#x27;][&#x27;status&#x27;]
+    if status == &#x27;SUCCEED&#x27;:
+        print(&#x27;Frontend published:&#x27;, output(&#x27;frontend_url&#x27;))
+        break
+    if status in (&#x27;FAILED&#x27;, &#x27;CANCELLED&#x27;):
+        raise SystemExit(&#x27;Amplify deployment did not succeed: &#x27; + status)
+    time.sleep(10)
+else:
+    raise SystemExit(&#x27;Amplify deployment is still pending; inspect its job in AWS.&#x27;)
+</code></pre></details></section><section><small>07 · Kubernetes vocabulary</small><h1>A node is a machine</h1><div class="nest"><b>EKS cluster</b><div class="nest"><b>Node group</b><div class="nest"><b>One worker node</b><div class="nest"><b>One Pod</b><p>Travel Planner container<br>FastAPI + agents + RAG + Chroma</p></div></div></div></div><p>A Deployment keeps the requested number of Pods running. A Service gives those Pods a stable internal address.</p></section><section><small>08 · The Kubernetes file</small><h1>Keep one backend replica</h1><pre><code>kind: Deployment
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate</code></pre><p>The document store is local to this backend. Keep one writer. Recreate replaces the old Pod before starting the new one.</p><details><summary>Full AWS Kubernetes file: disk, Deployment, Service, load-balancer binding</summary><pre><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: bia-travel-classroom-gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: &quot;true&quot;
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: travel-planner-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+  storageClassName: bia-travel-classroom-gp3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-backend
+spec:
+  # Keep one backend while the document library uses a local database.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: travel-planner-backend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-backend
+    spec:
+      containers:
+        - name: backend
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8002
+          readinessProbe:
+            httpGet: {path: /api/health, port: 8002}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - name: settings
+              mountPath: /app/.env
+              subPath: .env
+              readOnly: true
+            - name: data
+              mountPath: /app/backend/rag_v2/.global_storage
+              subPath: documents
+            - name: data
+              mountPath: /app/backend/uploads
+              subPath: uploads
+      volumes:
+        - name: settings
+          secret:
+            secretName: travel-planner-settings
+        - name: data
+          persistentVolumeClaim:
+            claimName: travel-planner-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-backend
+spec:
+  selector:
+    app: travel-planner-backend
+  ports:
+    - port: 8002
+      targetPort: 8002
+
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: travel-planner-api
+spec:
+  serviceRef:
+    name: travel-planner-backend
+    port: 8002
+  targetGroupARN: __TARGET_GROUP__
+  targetType: ip
+</code></pre></details><p>The image address changes with each release. The database and upload folders are mounted from the persistent volume.</p></section><section><small>09 · Persistent storage</small><h1>Replace the Pod.<br>Keep the documents.</h1><div class="flow"><div>Backend Pod</div><div>PersistentVolumeClaim</div><div>Encrypted gp3 EBS disk</div></div><div class="grid"><article><h3>On the disk</h3><p>Chroma vectors, BM25 keyword chunks, graph files, and uploaded documents.</p></article><article><h3>In browser memory</h3><p>Chat history is sent with follow-up messages. Refreshing clears it.</p></article></div><p>Pod replacement preserves this disk. The Off action deliberately removes the classroom disk and its uploaded data.</p></section><section><small>10 · HTTPS without buying a domain</small><h1>Use the AWS-generated addresses</h1><div class="flow"><div>Amplify HTTPS</div><div>CloudFront API HTTPS</div><div>Private VPC connection</div><div>Internal ALB</div><div>Kubernetes Service</div></div><p>CloudFront is used here for the API because the lesson does not buy a custom domain. Its private VPC origin reaches the load balancer. The frontend already has its own managed delivery through Amplify.</p><details><summary>Terraform: load balancer and generated API HTTPS</summary><pre><code>resource &quot;aws_security_group&quot; &quot;load_balancer&quot; {
+  name   = &quot;${var.name}-load-balancer&quot;
+  vpc_id = module.network.vpc_id
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;10.76.0.0/16&quot;]
+  }
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = &quot;-1&quot;
+    cidr_blocks = [&quot;0.0.0.0/0&quot;]
+  }
+}
+resource &quot;aws_lb&quot; &quot;api&quot; {
+  name               = &quot;${var.name}-api&quot;
+  internal           = true
+  load_balancer_type = &quot;application&quot;
+  subnets            = module.network.public_subnets
+  security_groups    = [aws_security_group.load_balancer.id]
+}
+resource &quot;aws_lb_target_group&quot; &quot;api&quot; {
+  name        = &quot;${var.name}-api&quot;
+  port        = 8002
+  protocol    = &quot;HTTP&quot;
+  target_type = &quot;ip&quot;
+  vpc_id      = module.network.vpc_id
+  health_check { path = &quot;/api/health&quot; }
+}
+resource &quot;aws_lb_listener&quot; &quot;api&quot; {
+  load_balancer_arn = aws_lb.api.arn
+  port              = 80
+  protocol          = &quot;HTTP&quot;
+  default_action {
+    type             = &quot;forward&quot;
+    target_group_arn = aws_lb_target_group.api.arn
+  }
+}
+# A generated CloudFront HTTPS address avoids buying a domain or creating DNS records.
+# Its private VPC connection reaches the internal load balancer.
+resource &quot;aws_cloudfront_vpc_origin&quot; &quot;api&quot; {
+  vpc_origin_endpoint_config {
+    name                   = &quot;${var.name}-api&quot;
+    arn                    = aws_lb.api.arn
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = &quot;http-only&quot;
+    origin_ssl_protocols {
+      items    = [&quot;TLSv1.2&quot;]
+      quantity = 1
+    }
+  }
+}
+data &quot;aws_cloudfront_cache_policy&quot; &quot;api&quot; { name = &quot;Managed-CachingDisabled&quot; }
+data &quot;aws_cloudfront_origin_request_policy&quot; &quot;api&quot; { name = &quot;Managed-AllViewerExceptHostHeader&quot; }
+resource &quot;aws_cloudfront_distribution&quot; &quot;api&quot; {
+  enabled     = true
+  comment     = &quot;${var.name} API HTTPS&quot;
+  price_class = &quot;PriceClass_100&quot;
+  origin {
+    origin_id   = &quot;backend&quot;
+    domain_name = aws_lb.api.dns_name
+    vpc_origin_config {
+      vpc_origin_id       = aws_cloudfront_vpc_origin.api.id
+      origin_read_timeout = 60
+    }
+  }
+  default_cache_behavior {
+    target_origin_id         = &quot;backend&quot;
+    viewer_protocol_policy   = &quot;https-only&quot;
+    allowed_methods          = [&quot;GET&quot;, &quot;HEAD&quot;, &quot;OPTIONS&quot;, &quot;POST&quot;, &quot;PUT&quot;, &quot;PATCH&quot;, &quot;DELETE&quot;]
+    cached_methods           = [&quot;GET&quot;, &quot;HEAD&quot;]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.api.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.api.id
+  }
+  restrictions {
+    geo_restriction { restriction_type = &quot;none&quot; }
+  }
+  viewer_certificate { cloudfront_default_certificate = true }
+}
+</code></pre></details><p>With a custom domain, a different setup can use DNS and an ACM certificate on the load balancer. That is not required for this lesson.</p></section><section><small>11 · Runtime settings</small><h1>Keys stay on the backend</h1><div class="flow"><div>AWS Secrets Manager</div><div>Kubernetes Secret</div><div>Mounted backend .env</div></div><p>Keep keys out of images, frontend builds, YAML, and Git. The deployment script reads the settings into a temporary file and removes it when finished.</p><details><summary>Deploy the backend and its runtime settings</summary><pre><code>#!/usr/bin/env bash
+set -euo pipefail
+cd &quot;$(dirname &quot;$0&quot;)/..&quot;
+IMAGE=${1:?Pass the ECR image address}
+REGION=$(terraform -chdir=aws output -raw region)
+CLUSTER=$(terraform -chdir=aws output -raw cluster_name)
+VPC=$(terraform -chdir=aws output -raw vpc_id)
+TARGET_GROUP=$(terraform -chdir=aws output -raw target_group)
+SETTINGS=$(terraform -chdir=aws output -raw settings_secret)
+aws eks update-kubeconfig --name &quot;$CLUSTER&quot; --region &quot;$REGION&quot; --alias &quot;$CLUSTER&quot;
+kubectl --context &quot;$CLUSTER&quot; create namespace &quot;$CLUSTER&quot; --dry-run=client -o yaml | kubectl --context &quot;$CLUSTER&quot; apply -f -
+
+helm repo add eks https://aws.github.io/eks-charts --force-update
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+  --version 3.7.1 --namespace kube-system --kube-context &quot;$CLUSTER&quot; \
+  --set clusterName=&quot;$CLUSTER&quot; --set region=&quot;$REGION&quot; --set vpcId=&quot;$VPC&quot; --wait --timeout 5m
+
+SETTINGS_FILE=$(mktemp)
+MANIFEST=$(mktemp)
+trap &#x27;rm -f &quot;$SETTINGS_FILE&quot; &quot;$MANIFEST&quot;&#x27; EXIT
+chmod 600 &quot;$SETTINGS_FILE&quot;
+aws secretsmanager get-secret-value --secret-id &quot;$SETTINGS&quot; --region &quot;$REGION&quot; --query SecretString --output text &gt; &quot;$SETTINGS_FILE&quot;
+kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; create secret generic travel-planner-settings \
+  --from-file=.env=&quot;$SETTINGS_FILE&quot; --dry-run=client -o yaml | kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; apply -f -
+export IMAGE TARGET_GROUP MANIFEST
+python3 - &lt;&lt;&#x27;PY&#x27;
+import os
+from pathlib import Path
+text = Path(&#x27;aws/backend.yaml&#x27;).read_text()
+text = text.replace(&#x27;__IMAGE__&#x27;, os.environ[&#x27;IMAGE&#x27;]).replace(&#x27;__TARGET_GROUP__&#x27;, os.environ[&#x27;TARGET_GROUP&#x27;])
+Path(os.environ[&#x27;MANIFEST&#x27;]).write_text(text)
+PY
+kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; apply -f &quot;$MANIFEST&quot;
+kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; rollout restart deployment/travel-planner-backend
+kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; rollout status deployment/travel-planner-backend --timeout=8m
+</code></pre></details><details><summary>AWS permissions for the disk and load-balancer controller</summary><pre><code>locals {
+  pod_trust = jsonencode({ Version = &quot;2012-10-17&quot;, Statement = [{ Effect = &quot;Allow&quot;, Principal = { Service = &quot;pods.eks.amazonaws.com&quot; }, Action = [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;] }] })
+}
+resource &quot;aws_iam_role&quot; &quot;disk&quot; {
+  name               = &quot;${var.name}-disk&quot;
+  assume_role_policy = local.pod_trust
+}
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;disk&quot; {
+  role       = aws_iam_role.disk.name
+  policy_arn = &quot;arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy&quot;
+}
+resource &quot;aws_iam_role&quot; &quot;load_balancer&quot; {
+  name               = &quot;${var.name}-load-balancer&quot;
+  assume_role_policy = local.pod_trust
+}
+# This is the controller&#x27;s published AWS permission policy, kept separately.
+resource &quot;aws_iam_policy&quot; &quot;load_balancer&quot; {
+  name   = &quot;${var.name}-load-balancer&quot;
+  policy = file(&quot;${path.module}/load-balancer-policy.json&quot;)
+}
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;load_balancer&quot; {
+  role       = aws_iam_role.load_balancer.name
+  policy_arn = aws_iam_policy.load_balancer.arn
+}
+resource &quot;aws_eks_pod_identity_association&quot; &quot;load_balancer&quot; {
+  cluster_name    = module.cluster.cluster_name
+  namespace       = &quot;kube-system&quot;
+  service_account = &quot;aws-load-balancer-controller&quot;
+  role_arn        = aws_iam_role.load_balancer.arn
+}
+</code></pre></details></section><section><small>12 · GitHub Actions</small><h1>Build, push, deploy</h1><div class="flow"><div>Check code</div><div>Build Docker image</div><div>Push to ECR</div><div>Update EKS</div><div>Upload frontend</div></div><p>Code pushes run checks. A manual workflow run chooses Deploy or Off. GitHub uses a short-lived AWS role rather than storing AWS access keys.</p><details><summary>Actual GitHub Actions workflow</summary><pre><code>name: Travel Planner AWS Classroom
+on:
+  push:
+    paths: [&#x27;travel-planner/**&#x27;, &#x27;.github/workflows/travel-planner-aws.yml&#x27;]
+  pull_request:
+    paths: [&#x27;travel-planner/**&#x27;, &#x27;.github/workflows/travel-planner-aws.yml&#x27;]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: &#x27;Deploy the app, or remove the classroom resources and uploads&#x27;
+        type: choice
+        options: [deploy, off]
+        default: deploy
+permissions:
+  contents: read
+concurrency:
+  group: travel-planner-aws-classroom
+  cancel-in-progress: false
+env:
+  AWS_REGION: ap-south-1
+  TF_STATE_BUCKET: ${{ vars.TRAVEL_CLASSROOM_STATE_BUCKET }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: &#x27;22&#x27;
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: &#x27;1.10.5&#x27;
+          terraform_wrapper: false
+      - name: Build frontend
+        working-directory: travel-planner/frontend
+        run: npm ci &amp;&amp; npm run build
+      - name: Validate infrastructure
+        working-directory: travel-planner/aws
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -input=false
+          terraform validate
+  deploy:
+    if: github.event_name == &#x27;workflow_dispatch&#x27; &amp;&amp; inputs.action == &#x27;deploy&#x27;
+    needs: check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    environment: travel-planner-classroom
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: travel-planner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.TRAVEL_CLASSROOM_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: &#x27;1.10.5&#x27;
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4.3.1
+        with:
+          version: v3.19.0
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: &#x27;22&#x27;
+      - name: Read existing Terraform deployment
+        run: terraform -chdir=aws init -input=false -backend-config=&quot;bucket=$TF_STATE_BUCKET&quot; -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push backend image
+        run: |
+          REPOSITORY=$(terraform -chdir=aws output -raw image_repository)
+          IMAGE=&quot;$REPOSITORY:${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}&quot;
+          docker build -t &quot;$IMAGE&quot; backend
+          docker push &quot;$IMAGE&quot;
+          echo &quot;IMAGE=$IMAGE&quot; &gt;&gt; &quot;$GITHUB_ENV&quot;
+      - name: Deploy backend to EKS
+        run: bash aws/deploy-backend.sh &quot;$IMAGE&quot;
+      - name: Build and publish frontend
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          python3 aws/publish-frontend.py
+  off:
+    if: github.event_name == &#x27;workflow_dispatch&#x27; &amp;&amp; inputs.action == &#x27;off&#x27;
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: travel-planner-classroom
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: travel-planner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.TRAVEL_CLASSROOM_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: &#x27;1.10.5&#x27;
+          terraform_wrapper: false
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.1
+      - name: Remove classroom deployment
+        run: |
+          terraform -chdir=aws init -input=false -backend-config=&quot;bucket=$TF_STATE_BUCKET&quot; -backend-config=key=travel-planner/terraform.tfstate -backend-config=region=us-east-1 -backend-config=use_lockfile=true
+          bash aws/off.sh
+</code></pre></details><details><summary>Terraform: GitHub login role</summary><pre><code># Run once after the main stack. This login role survives the classroom Off action.
+terraform {
+  required_version = &quot;&gt;= 1.10&quot;
+  backend &quot;s3&quot; {}
+  required_providers {
+    aws = { source = &quot;hashicorp/aws&quot;, version = &quot;~&gt; 6.71&quot; }
+  }
+}
+variable &quot;region&quot; { default = &quot;ap-south-1&quot; }
+variable &quot;name&quot; { default = &quot;bia-travel-classroom&quot; }
+variable &quot;repository&quot; { default = &quot;jadenitishraj/bia-batch-july&quot; }
+provider &quot;aws&quot; {
+  region = var.region
+  default_tags { tags = { Project = var.name } }
+}
+# Reuse the account&#x27;s shared GitHub provider; never replace or delete it.
+data &quot;aws_iam_openid_connect_provider&quot; &quot;github&quot; { url = &quot;https://token.actions.githubusercontent.com&quot; }
+resource &quot;aws_iam_role&quot; &quot;github&quot; {
+  name = &quot;${var.name}-github&quot;
+  assume_role_policy = jsonencode({
+    Version = &quot;2012-10-17&quot;
+    Statement = [{
+      Effect    = &quot;Allow&quot;
+      Principal = { Federated = data.aws_iam_openid_connect_provider.github.arn }
+      Action    = &quot;sts:AssumeRoleWithWebIdentity&quot;
+      Condition = { StringEquals = {
+        &quot;token.actions.githubusercontent.com:aud&quot; = &quot;sts.amazonaws.com&quot;
+        &quot;token.actions.githubusercontent.com:sub&quot; = &quot;repo:${var.repository}:environment:travel-planner-classroom&quot;
+      } }
+    }]
+  })
+}
+# Generated from this deployment&#x27;s state, containing resource ARNs, never API keys.
+resource &quot;aws_iam_role_policy&quot; &quot;deployment&quot; {
+  name   = &quot;classroom-deploy-and-off&quot;
+  role   = aws_iam_role.github.name
+  policy = file(&quot;${path.module}/permissions.json&quot;)
+}
+output &quot;role_arn&quot; { value = aws_iam_role.github.arn }
+</code></pre></details><p>The one-time infrastructure apply runs before application releases. The separate automation role and state bucket survive Off so the workflow can finish cleanly.</p></section><section><small>13 · Budget alerts</small><h1>A real AWS budget</h1><div class="grid"><article><h3>Monthly alert budget</h3><p>$30 for account-wide AWS spending. This includes supporting services and any other apps in the account.</p></article><article><h3>Thresholds</h3><p>Email and SNS notifications at 50%, 80%, and 100% of that amount.</p></article><article><h3>Not a spending cap</h3><p>Billing updates and notifications can be delayed. Services do not stop when the threshold is crossed.</p></article></div><details><summary>Terraform: the real AWS budget and notification topic</summary><pre><code>resource &quot;aws_sns_topic&quot; &quot;budget&quot; { name = &quot;${var.name}-budget&quot; }
+resource &quot;aws_sns_topic_policy&quot; &quot;budget&quot; {
+  arn    = aws_sns_topic.budget.arn
+  policy = jsonencode({ Version = &quot;2012-10-17&quot;, Statement = [{ Effect = &quot;Allow&quot;, Principal = { Service = &quot;budgets.amazonaws.com&quot; }, Action = &quot;SNS:Publish&quot;, Resource = aws_sns_topic.budget.arn, Condition = { StringEquals = { &quot;aws:SourceAccount&quot; = data.aws_caller_identity.current.account_id } } }] })
+}
+resource &quot;aws_budgets_budget&quot; &quot;classroom&quot; {
+  name         = var.name
+  budget_type  = &quot;COST&quot;
+  limit_amount = tostring(var.budget_usd)
+  limit_unit   = &quot;USD&quot;
+  time_unit    = &quot;MONTHLY&quot;
+  # Account-wide: also catches otherwise easy-to-miss supporting services.
+  dynamic &quot;notification&quot; {
+    for_each = [50, 80, 100]
+    content {
+      comparison_operator        = &quot;GREATER_THAN&quot;
+      threshold                  = notification.value
+      threshold_type             = &quot;PERCENTAGE&quot;
+      notification_type          = &quot;ACTUAL&quot;
+      subscriber_email_addresses = var.budget_email == &quot;&quot; ? [] : [var.budget_email]
+      subscriber_sns_topic_arns  = [aws_sns_topic.budget.arn]
+    }
+  }
+  depends_on = [aws_sns_topic_policy.budget]
+}
+</code></pre></details><p>OpenAI usage is charged separately from AWS and needs separate monitoring. Any email verification requested by AWS must be completed before relying on delivery.</p></section><section><small>14 · Understand the bill</small><h1>Running resources create charges</h1><div class="grid"><article><h3>Main hourly costs</h3><p>EKS control plane, one worker, load balancer, and public IPv4 address.</p></article><article><h3>Storage and usage</h3><p>EBS, ECR, Secrets Manager, data transfer, frontend delivery, and API delivery.</p></article><article><h3>After the class</h3><p>Closing a browser does not remove infrastructure. Use the Off workflow and verify completion.</p></article></div><p>The $30 budget is a notification setting, not the price of this deployment. Actual costs depend on runtime and traffic. The final handoff includes the checked estimate and live addresses.</p></section><section><small>15 · Switch off</small><h1>One manual action removes the classroom stack</h1><pre><code>GitHub → Actions → Travel Planner AWS Classroom
+Run workflow → action: off</code></pre><p>The script removes the app namespace, waits for the document disk to be deleted, then runs Terraform destroy. AWS may take several minutes to finish removing resources.</p><details><summary>Off script</summary><pre><code>#!/usr/bin/env bash
+# This removes the classroom deployment AND its uploaded documents.
+set -euo pipefail
+cd &quot;$(dirname &quot;$0&quot;)/..&quot;
+CLUSTER=$(terraform -chdir=aws output -raw cluster_name)
+REGION=$(terraform -chdir=aws output -raw region)
+aws eks update-kubeconfig --name &quot;$CLUSTER&quot; --region &quot;$REGION&quot; --alias &quot;$CLUSTER&quot;
+VOLUMES=$(kubectl --context &quot;$CLUSTER&quot; -n &quot;$CLUSTER&quot; get pvc -o jsonpath=&#x27;{.items[*].spec.volumeName}&#x27;)
+kubectl --context &quot;$CLUSTER&quot; delete namespace &quot;$CLUSTER&quot; --wait=true --timeout=5m
+for VOLUME in $VOLUMES; do
+  kubectl --context &quot;$CLUSTER&quot; wait --for=delete &quot;pv/$VOLUME&quot; --timeout=5m
+done
+kubectl --context &quot;$CLUSTER&quot; delete storageclass bia-travel-classroom-gp3 --ignore-not-found
+terraform -chdir=aws destroy -auto-approve -input=false
+</code></pre></details><p class="takeaway">Off deletes cloud uploads. It does not delete local source code or SI100X. The reusable automation role and small private state bucket remain.</p></section><section><small>16 · Classroom walkthrough</small><h1>Show one successful request,<br>then inspect every layer</h1><ol><li>Open the frontend and send a greeting.</li><li>Inspect the backend Deployment, Service, and Pod.</li><li>Upload a small teaching document and ask a question about it.</li><li>Replace the Pod and confirm the library is still there.</li><li>Show the budget configuration and its limits.</li><li>Run Off when the class is finished.</li></ol><p>Check the source snippets against the files. No extra agent factories, provider routing layers, or RAG services were added for deployment.</p></section><section><small>17 · Reference</small><h1>Open the source when you need detail</h1><ul><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">AWS EKS</a></li><li><a href="https://docs.aws.amazon.com/amplify/hosting/userguide/redirect-rewrite-examples.html">Amplify API rewrites</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html">CloudFront VPC origins</a></li><li><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/budgets_budget.html">Terraform AWS Budgets</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">EKS persistent EBS storage</a></li></ul><p>Code shown in this lesson is embedded from this project’s Terraform, workflow, Docker, and Kubernetes files.</p></section></main><footer><button id="prev">← Previous</button><span id="count" aria-live="polite"></span><button id="next">Next →</button></footer><script>
+const slides=[...document.querySelectorAll('section')];let current=Number(location.hash.slice(1))-1;if(!Number.isInteger(current)||current<0||current>=slides.length)current=0;function show(n){current=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>s.classList.toggle('active',i===current));document.querySelector('#count').textContent=`${current+1} / ${slides.length}`;document.querySelector('#prev').disabled=current===0;document.querySelector('#next').disabled=current===slides.length-1;history.replaceState(null,'','#'+(current+1));window.scrollTo(0,0)}document.querySelector('#prev').onclick=()=>show(current-1);document.querySelector('#next').onclick=()=>show(current+1);document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();show(current+1)}if(e.key==='ArrowLeft'){e.preventDefault();show(current-1)}});window.addEventListener('hashchange',()=>{const n=Number(location.hash.slice(1));if(Number.isInteger(n)&&n>0&&n<=slides.length)show(n-1)});show(current);
+</script></body></html>
