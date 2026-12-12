@@ -1,45 +1,31 @@
+// Mock only the voice package; SDK calls still use the real HTTP client.
 export async function fakeMicrophone(page) {
+  await page.route('**/node_modules/.vite/deps/@ricky0123_vad-react.js*', route => route.fulfill({
+    contentType: 'text/javascript', body: `
+      import React from '/node_modules/.vite/deps/react.js';
+      function useMicVAD(options) {
+        const [listening, setListening] = React.useState(false);
+        window.submitSpeech = () => options.onSpeechEnd(new Float32Array(16000));
+        return { loading: false, errored: false, listening,
+          start: async () => { if (window.denyVoice) throw new Error('Denied'); setListening(true); },
+          pause: async () => { window.voicePauses = (window.voicePauses || 0) + 1; setListening(false); } };
+      }
+      const utils = { encodeWAV: () => {
+        const wav = new Uint8Array(44); wav.set([82,73,70,70]); wav.set([87,65,86,69],8); return wav.buffer;
+      }};
+      export { useMicVAD, utils };
+      export default { useMicVAD, utils };
+    `,
+  }));
   await page.addInitScript(() => {
-    window.voiceTracksStopped = 0;
-    navigator.mediaDevices.getUserMedia = async () => ({
-      getTracks: () => [{ stop() { window.voiceTracksStopped += 1; } }],
-    });
     window.Audio = class {
+      constructor(src) { this.src = src; }
       async play() { window.finishVoicePlayback = () => this.onended?.(); }
       pause() {}
-    };
-    window.AudioContext = class {
-      sampleRate = 16000;
-      destination = {};
-      audioWorklet = { async addModule() {} };
-      async resume() {}
-      async close() {}
-      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-      currentTime = 0;
-      createBuffer(channels, count, rate) { return { duration: count / rate, copyToChannel() {} }; }
-      createBufferSource() {
-        return { connect() {}, disconnect() {},
-          start() { window.finishVoicePlayback = () => this.onended?.(); },
-          stop() { this.onended?.(); },
-        };
-      }
-    };
-    window.AudioWorkletNode = class {
-      port = {};
-      constructor() { window.voiceCapture = this; }
-      connect() {}
-      disconnect() {}
     };
   });
 }
 
-export async function speakThenPause(page, frames = 5) {
-  await page.evaluate(frames => {
-    for (let i = 0; i < frames; i += 1) {
-      window.voiceCapture.port.onmessage({ data: new Float32Array(1600).fill(0.1) });
-    }
-    for (let i = 0; i < 6; i += 1) {
-      window.voiceCapture.port.onmessage({ data: new Float32Array(1600) });
-    }
-  }, frames);
+export async function speakThenPause(page) {
+  await page.evaluate(() => window.submitSpeech());
 }

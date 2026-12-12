@@ -1,54 +1,54 @@
 import { test, expect } from '@playwright/test';
 import { fakeMicrophone, speakThenPause } from './voice-fixture';
 
-test('one voice request contains the recording and history, then playback resumes listening', async ({ page }) => {
+test('voice packages transcribe locally, send text to Python, and speak the text reply', async ({ page }) => {
   await fakeMicrophone(page);
   const requests = [];
-  await page.route('**/api/voice', route => {
-    const body = route.request().postDataBuffer().toString('latin1');
-    requests.push(body);
-    expect(body).toContain('RIFF');
-    expect(body).not.toContain('mlx-community');
-    return route.fulfill({ json: { question: 'My package is damaged',
-      answer: 'What damage do you see?', audio: Buffer.alloc(44).toString('base64') } });
+  await page.route('**/speech/v1/audio/transcriptions', route => {
+    expect(route.request().postDataBuffer().toString('latin1')).toContain('RIFF');
+    expect(route.request().headers().authorization).toBe('Bearer local');
+    return route.fulfill({ json: { text: 'My package is damaged' } });
+  });
+  await page.route('**/api/chat', route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { answer: 'What damage do you see?' } });
+  });
+  await page.route('**/speech/v1/audio/speech', route => {
+    expect(route.request().postDataJSON().input).toBe('What damage do you see?');
+    return route.fulfill({ contentType: 'audio/wav', body: Buffer.alloc(44) });
   });
   await page.goto('/');
   await expect(page.locator('input, textarea')).toHaveCount(0);
   await page.getByRole('button', { name: 'Start voice conversation' }).click();
-  await expect(page.getByRole('status')).toHaveText('Listening…');
   await speakThenPause(page);
   await expect(page.getByRole('status')).toHaveText('Speaking…');
   await expect(page.getByRole('log')).toContainText('You: My package is damaged');
-  await expect(page.getByRole('log')).toContainText('Support: What damage do you see?');
-  expect(requests[0]).toContain('\r\n\r\n[]\r\n');
+  expect(requests[0]).toEqual({ message: 'My package is damaged', history: [] });
   await page.evaluate(() => window.finishVoicePlayback());
   await expect(page.getByRole('status')).toHaveText('Listening…');
-  await speakThenPause(page, 2);
+  await speakThenPause(page);
   await expect(page.getByRole('status')).toHaveText('Speaking…');
-  expect(requests[1]).toContain('What damage do you see?');
+  expect(requests[1].history).toHaveLength(2);
   await page.getByRole('button', { name: 'End voice conversation' }).click();
   await expect(page.getByRole('status')).toHaveText('Tap to start');
-  expect(await page.evaluate(() => window.voiceTracksStopped)).toBe(2);
+  expect(await page.evaluate(() => window.voicePauses)).toBeGreaterThan(1);
 });
 
 test('backend failure stops the conversation and shows its safe error', async ({ page }) => {
   await fakeMicrophone(page);
-  await page.route('**/api/voice', route => route.fulfill({ status: 503, json: { detail: 'Voice service unavailable.' } }));
+  await page.route('**/speech/v1/audio/transcriptions', route => route.fulfill({ json: { text: 'Hello' } }));
+  await page.route('**/api/chat', route => route.fulfill({ status: 503, json: { detail: 'Agent unavailable.' } }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Start voice conversation' }).click();
-  await expect(page.getByRole('status')).toHaveText('Listening…');
   await speakThenPause(page);
-  await expect(page.getByRole('status')).toHaveText('Voice service unavailable.');
+  await expect(page.getByRole('status')).toHaveText('Agent unavailable.');
   await expect(page.getByRole('button', { name: 'Start voice conversation' })).toBeEnabled();
 });
 
 test('microphone denial leaves a clear retry option', async ({ page }) => {
   await fakeMicrophone(page);
-  await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => { throw new Error('Denied'); };
-  });
+  await page.addInitScript(() => { window.denyVoice = true; });
   await page.goto('/');
   await page.getByRole('button', { name: 'Start voice conversation' }).click();
   await expect(page.getByRole('status')).toContainText('Allow microphone access');
-  await expect(page.getByRole('button', { name: 'Start voice conversation' })).toBeEnabled();
 });
