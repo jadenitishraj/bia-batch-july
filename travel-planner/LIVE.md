@@ -1,70 +1,55 @@
-# Assistant Voice OpenAI Live
+# OpenAI Live: a small teaching example
 
-A complete voice interface around the existing travel agent. No local speech
-models or MLX process are needed for this mode.
+The new voice backend is one 60-line file: `backend/app/shared/live.py`.
+The existing text agent, tools, and guardrails stay unchanged except for the
+optional short-answer voice flag.
 
-## Follow one request
+## Read top to bottom
 
-1. Browser asks for microphone access and posts its WebRTC offer to Python.
-2. Python creates an OpenAI Live session using its private API key and attaches
-   a server WebSocket to that session before returning the connection answer.
-3. Browser and OpenAI exchange audio directly through WebRTC.
-4. Python receives transcript fragments and delegation events on its socket.
-5. Python calls the existing travel agent, validates its answer, and returns the
-   approved facts to the matching Live delegation. OpenAI speaks the result.
+1. `create_live_session` receives the browser's connection offer.
+2. It creates an OpenAI Live session with the private backend API key.
+3. It attaches Python to that same session and starts `answer_questions`.
+4. `answer_questions` collects the spoken question from transcript events.
+5. On delegation, it calls the existing guarded `/api/chat` Python function.
+6. It sends the answer back to OpenAI, which speaks it through WebRTC.
 
-The browser displays captions. It never calls the chat route for Live work and
-never decides which tools should run. The existing agent still owns its tools.
-A greeting can be answered by OpenAI without agent delegation.
+There are no extra Live classes or agent-helper files. The import of `chat`
+inside the listener runs after the app has started, avoiding a circular import.
+Calling that Python function reuses the endpoint's validation and guardrails;
+it does not make another HTTP request to our own server.
 
-## API contract
+## Frontend
 
-`POST /api/live/session` accepts JSON `{"sdp": "<WebRTC audio offer>"}` from
-`http://127.0.0.1:5174` or `http://localhost:5174`. Maximum body size: 64 KiB.
-Success: 201 with `{"session":{"id":"..."},"transport":{"type":"webrtc","sdp":"..."}}`.
-The response is returned only after the Python sideband is attached.
+`live.js` is the panel, `live-connection.js` connects microphone and speakers,
+and `live-events.js` displays captions. The browser never calls `/api/chat` for
+Live work. Python owns agent calls. Local models belong only to Customer Support.
 
-Invalid origin: 403. Invalid offer: 422. Too large: 413. Missing key or upstream
-access failure: 503. Provider/network/sideband failure: a safe 502/503 message.
-Neither provider bodies nor API keys are returned to the browser.
+## Run
 
-Session settings are server-owned: `OPENAI_API_KEY`, optional `OPENAI_LIVE_MODEL`
-(default `gpt-live-1.1`), short replies, existing policy, and client delegation.
-Here “client delegation” means our application handles the task; Python is the
-executor, not the browser. The sideband uses the same session and project key.
-It does not start a second voice session.
+Start the app backend on 8002 and frontend on 5174 as described in the README.
+Set `OPENAI_API_KEY` privately on the backend. `OPENAI_LIVE_MODEL` defaults to
+`gpt-live-1.1`. The existing agent uses its existing model configuration.
+No local speech server and no AWS deployment are needed.
 
-The browser sends `session.close` when stopped, hidden, or navigated away.
-The microphone stops immediately. Python cleans up session work on closure,
-and a five-minute server limit bounds abandoned sessions.
+## Contract
 
-## Checks and limits
+`POST /api/live/session` accepts `{"sdp":"<WebRTC offer>"}` from localhost:5174
+or 127.0.0.1:5174. The SDP string is limited to 64 KiB; invalid input returns 422.
+Success is 201 with `{"transport":{"type":"webrtc","sdp":"<answer>"}}`.
+The session ID stays in Python. Connection failures return a safe 503 message.
+API keys and provider error bodies never reach the browser.
 
-Delegated requests keep existing input and output guardrails. Duplicate replayed
-events do not run the agent twice; superseded results must not be spoken.
-Python sends only approved results back as commentary. Native OpenAI speech is
-not buffered through the text agent's output validator before playback.
+## Classroom scope
 
-The browser tests verify captions and microphone cleanup, and explicitly verify
-that Live never calls `/api/chat`. Backend tests cover delegation and lifecycle.
-A real API session test is separate from deterministic regression tests and
-uses paid OpenAI usage. No AWS deployment is required or triggered.
+Ask one travel question and let its answer finish before the next. The listener
+processes delegated questions in order and keeps the last five completed
+exchanges as agent context. It preserves the existing chat input/output checks.
 
-[OpenAI sideband documentation](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live)
+This small example deliberately omits replay recovery, correction cancellation,
+reconnects, and a separate server-shutdown manager. It does not demonstrate those
+production features. Stop the orb to end the provider session; the browser also
+sends close when hidden, when leaving the panel, or after five minutes. Python's
+listener releases its socket after five minutes or when the session ends.
+Native OpenAI audio is not buffered through the text agent's output validator.
 
-## Verified teaching checks
-
-The isolated OpenAI-only branch passes 74 backend tests, nine browser tests,
-frontend lint, and the production build. A real WebRTC greeting produced speech
-and confirmed session closure while the browser made zero chat requests.
-Unit tests separately exercise replay, corrections, policy checks, timeouts,
-and disconnect/shutdown cleanup. Native audio testing is additional evidence,
-not a replacement for those deterministic checks.
-
-Canceling a delegated task discards its late result. Python cannot forcibly
-stop a synchronous tool call already running in a worker thread. The existing
-travel lookup tools do not perform bookings or account writes.
-
-A real flight request also completed: native delegation reached Python, Python
-returned commentary, OpenAI produced the spoken response, and session closure
-was confirmed. The browser made zero `/api/chat` requests throughout that test.
+[OpenAI server connection documentation](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live)

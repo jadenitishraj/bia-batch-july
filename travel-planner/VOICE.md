@@ -1,7 +1,8 @@
 # OpenAI Live voice lesson
 
-Travel Planner includes the text assistant and OpenAI Live voice interface.
-The local Parakeet/Qwen teaching app is a separate Customer Support project.
+Start with [LIVE.md](LIVE.md). The new Python backend is one 60-line file,
+`backend/app/shared/live.py`: create a session, receive a question, call the
+existing guarded chat function, and return its answer to OpenAI.
 
-Start with [the complete Live walkthrough and API contract](LIVE.md).
-No local speech model, download, or speech server is needed for Travel Planner.
+Travel Planner has no local speech model code. The standalone Customer Support
+project contains Parakeet, Qwen, its React interface, and its own Python backend.

@@ -1,95 +1,88 @@
-"""Live signaling stays local; only the server can use the OpenAI API key."""
+"""Check the small voice bridge without paid API calls."""
+import json
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
 import httpx
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.shared.live import session_config
+from app.shared.live import answer_questions
 
-OFFER = {'sdp': 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'}
 ORIGIN = {'Origin': 'http://127.0.0.1:5174'}
+OFFER = {'sdp': 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'}
 
 
-class LiveTests(unittest.TestCase):
-    def setUp(self):
-        self.client = TestClient(app)
+class SessionTests(unittest.TestCase):
+    def test_origin_and_offer_validation(self):
+        client = TestClient(app)
+        self.assertEqual(client.post('/api/live/session', json=OFFER).status_code, 403)
+        for body in [{}, {'sdp': 12}, {'sdp': 'x' * 65537}]:
+            self.assertEqual(client.post('/api/live/session', json=body, headers=ORIGIN).status_code, 422)
 
-    def test_untrusted_origin_never_calls_provider(self):
-        with patch('app.shared.live.httpx.AsyncClient') as client:
-            response = self.client.post('/api/live/session', json=OFFER,
-                                        headers={'Origin': 'https://unknown.example'})
-        self.assertEqual(response.status_code, 403)
-        client.assert_not_called()
-
-    def test_invalid_or_large_offer_is_rejected(self):
-        for payload in [{}, {'sdp': 12}, {'sdp': 'not audio'}, {'sdp': 'v=0'}]:
-            response = self.client.post('/api/live/session', json=payload, headers=ORIGIN)
-            self.assertEqual(response.status_code, 422)
-        response = self.client.post('/api/live/session', content=b'x' * 65537, headers=ORIGIN)
-        self.assertEqual(response.status_code, 413)
-
-    def test_missing_key_is_actionable(self):
-        with patch.dict(os.environ, {'OPENAI_API_KEY': ''}):
-            response = self.client.post('/api/live/session', json=OFFER, headers=ORIGIN)
-        self.assertEqual(response.status_code, 503)
-        self.assertIn('backend environment', response.text)
-
-    def test_only_sdp_and_session_id_reach_browser(self):
-        provider = httpx.Response(201, json={
-            'session': {'id': 'live_test', 'private_metadata': 'hidden'},
-            'transport': {'type': 'webrtc', 'sdp': 'answer'}, 'private': 'not returned'})
+    def test_setup_attaches_python_and_returns_only_connection_answer(self):
         remote = AsyncMock()
-        remote.post.return_value = provider
-        with patch.dict(os.environ, {'OPENAI_API_KEY': 'test-server-secret'}), \
-                patch('app.shared.live.start_sideband', new_callable=AsyncMock) as sideband, \
-                patch('app.shared.live.httpx.AsyncClient') as client:
+        remote.post.return_value = httpx.Response(201, request=httpx.Request('POST', 'https://example.com'),
+            json={'session': {'id': 'live_test'}, 'transport': {'sdp': 'answer', 'private': 'hidden'}})
+        with patch.dict(os.environ, {'OPENAI_API_KEY': 'private-test-key'}), \
+                patch('app.shared.live.httpx.AsyncClient') as client, \
+                patch('app.shared.live.connect', new_callable=AsyncMock) as connect:
             client.return_value.__aenter__.return_value = remote
-            response = self.client.post('/api/live/session', json=OFFER, headers=ORIGIN)
+            response = TestClient(app).post('/api/live/session', json=OFFER, headers=ORIGIN)
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json(), {'session': {'id': 'live_test'},
-                                          'transport': {'type': 'webrtc', 'sdp': 'answer'}})
-        self.assertNotIn('secret', response.text)
-        body = remote.post.call_args.kwargs['json']
-        self.assertEqual(body['session']['delegation'], {'type': 'client'})
-        self.assertFalse(body['session']['store'])
-        self.assertEqual(body['transport']['sdp'], OFFER['sdp'])
-        sideband.assert_awaited_once_with('live_test', 'test-server-secret')
-
-    def test_attach_failure_closes_provider_and_never_returns_sdp(self):
-        remote = AsyncMock()
-        remote.post.return_value = httpx.Response(201, json={
-            'session': {'id': 'live_test'}, 'transport': {'sdp': 'private answer'}})
-        with patch('app.shared.live.httpx.AsyncClient') as client, \
-                patch('app.shared.live.start_sideband', side_effect=RuntimeError('private socket error')), \
-                patch('app.shared.live.close_provider', new_callable=AsyncMock) as close:
-            client.return_value.__aenter__.return_value = remote
-            response = self.client.post('/api/live/session', json=OFFER, headers=ORIGIN)
-        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {'transport': {'type': 'webrtc', 'sdp': 'answer'}})
         self.assertNotIn('private', response.text)
-        close.assert_awaited_once()
+        self.assertIn('/live_test/attach', connect.call_args.args[0])
+        settings = remote.post.call_args.kwargs['json']['session']
+        self.assertEqual(settings['client']['data_channel']['allowed_client_events'], ['session.close'])
 
-    def test_provider_errors_never_leak_provider_body(self):
-        for status in [400, 401, 403, 404, 429, 500]:
-            remote = AsyncMock()
-            remote.post.return_value = httpx.Response(status, json={'error': 'private provider payload'})
-            with patch('app.shared.live.httpx.AsyncClient') as client:
-                client.return_value.__aenter__.return_value = remote
-                response = self.client.post('/api/live/session', json=OFFER, headers=ORIGIN)
-            self.assertEqual(response.status_code, 503)
-            self.assertNotIn('private provider payload', response.text)
+    def test_provider_failure_never_exposes_details(self):
+        with patch('app.shared.live.httpx.AsyncClient', side_effect=RuntimeError('private provider data')):
+            response = TestClient(app).post('/api/live/session', json=OFFER, headers=ORIGIN)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('private provider data', response.text)
 
-    def test_session_configuration_retains_tools_and_short_voice_style(self):
-        config = session_config()
-        self.assertEqual(config['wake_policy'], {'type': 'speech'})
-        self.assertIn('at most 30 words', config['instructions'])
-        self.assertIn('searching uploaded documents', config['instructions'])
-        self.assertEqual(config['client']['data_channel']['allowed_client_events'], ['session.close'])
 
-    def test_application_shutdown_cleans_up_attached_sessions(self):
-        with patch('app.shared.live.shutdown_sidebands', new_callable=AsyncMock) as shutdown:
-            with TestClient(app) as client:
-                self.assertEqual(client.get('/api/health').status_code, 200)
-        shutdown.assert_awaited_once()
+class VoiceBridgeTests(unittest.IsolatedAsyncioTestCase):
+    def socket(self, question='Find Singapore flights.'):
+        socket = AsyncMock()
+        events = [
+            {'type': 'session.input_transcript.delta', 'delta': question},
+            {'type': 'session.delegation.created', 'delegation': {'id': 'task-one'}},
+            {'type': 'session.closed'},
+        ]
+        socket.__aiter__.return_value = [json.dumps(event) for event in events]
+        return socket
+
+    async def test_question_calls_existing_chat_and_returns_its_answer(self):
+        socket = self.socket()
+        with patch('app.main.chat', return_value={'answer': 'Two sample flights.'}) as chat:
+            await answer_questions(socket)
+        payload = chat.call_args.args[0]
+        self.assertEqual(payload.message, 'Find Singapore flights.')
+        self.assertTrue(payload.voice)
+        self.assertEqual(json.loads(socket.send.call_args.args[0]), {
+            'type': 'session.commentary.append', 'delegation_id': 'task-one', 'content': 'Two sample flights.'})
+        socket.close.assert_awaited_once()
+
+    async def test_safe_chat_error_is_returned_without_an_unapproved_answer(self):
+        socket = self.socket()
+        with patch('app.main.chat', side_effect=HTTPException(400, 'Content blocked due to policy.')):
+            await answer_questions(socket)
+        self.assertIn('Content blocked due to policy.', socket.send.call_args.args[0])
+        socket.close.assert_awaited_once()
+
+    async def test_follow_up_has_history_and_connection_closes_on_failure(self):
+        socket = self.socket()
+        first = list(socket.__aiter__.return_value)
+        socket.__aiter__.return_value = first[:2] + first
+        with patch('app.main.chat', return_value={'answer': 'A sample answer.'}) as chat:
+            await answer_questions(socket)
+        self.assertEqual(len(chat.call_args.args[0].history), 2)
+        broken = self.socket()
+        broken.__aiter__.return_value = ['invalid JSON']
+        with self.assertRaises(json.JSONDecodeError):
+            await answer_questions(broken)
+        broken.close.assert_awaited_once()
