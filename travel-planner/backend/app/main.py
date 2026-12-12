@@ -61,7 +61,8 @@ def chat(payload: ChatRequest):
         validate_input(payload.message)
         for item in payload.history:
             validate(item.content, 60000)
-        answer = chat_reply(payload.message, payload.history)
+        answer = (chat_reply(payload.message, payload.history, voice=True)
+                  if payload.voice else chat_reply(payload.message, payload.history))
         # Only return the completed, approved answer.
         validate_output(answer)
         return {'answer': answer, 'guardrails': {'allowed': True}}

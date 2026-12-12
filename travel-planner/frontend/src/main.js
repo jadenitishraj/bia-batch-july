@@ -1,5 +1,6 @@
 import { setupDocuments } from './documents';
 import './style.css';
+import './voice-navigation.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
@@ -33,6 +34,7 @@ document.querySelector('#app').innerHTML = `
  <div class="sidebar-label">YOUR TRAVEL STUDIO</div>
  <button id="side-planner" class="sidebar-view nav-active" type="button" aria-pressed="true">${icon('compass')} Trip planner</button>
  <button id="side-assistant" class="sidebar-view" type="button" aria-pressed="false">${icon('compass')} Travel Assistant</button>
+ <button id="side-voice" class="sidebar-view" type="button" aria-pressed="false">${icon('compass')} Assistant Voice Local</button>
  <div class="side-note"><span class="little-star">✳</span><h3>Good trips start<br>with a little curiosity.</h3><p>You bring the idea.<br>Your agent team handles the details.</p></div>
  <div class="sidebar-bottom"><span class="avatar">Y</span><div>Your personal travel studio<small>Powered by a team of AI agents</small></div></div>
 </aside>
