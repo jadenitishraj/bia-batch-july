@@ -40,14 +40,8 @@ assistant = create_agent(
 
 
 @traceable(name='Travel Assistant')
-def chat_reply(question, history, voice=False):
+def chat_reply(question, history):
     messages = [{'role': item.role, 'content': wrap_user_input(item.content)} for item in history]
-    if voice:
-        messages.insert(0, {'role': 'system', 'content': (
-            'This is a spoken conversation. Reply in one or two short sentences, '
-            'at most 30 words. No markdown, tables, bullet lists, or URLs. '
-            'Say numbers naturally. Ask at most one question. '
-            'Summarize choices and offer more detail instead of listing everything.')})
     messages.append({'role': 'user', 'content': wrap_user_input(question)})
     result = assistant.invoke({'messages': messages}, config={'recursion_limit': 30})
     answer = result['messages'][-1].text

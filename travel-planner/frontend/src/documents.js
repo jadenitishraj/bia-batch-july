@@ -1,6 +1,4 @@
 import { createAssistant } from './assistant';
-import { createVoiceAssistant } from './voice';
-import { createLiveAssistant } from './live';
 import { createDownloads } from './downloads';
 import { createArchitecture, renderArchitecture } from './architecture';
 
@@ -20,26 +18,17 @@ export function setupDocuments() {
  const downloads=createDownloads(showView);panel.after(downloads);
  const architecture=createArchitecture();downloads.after(architecture);
  const assistant=createAssistant();architecture.after(assistant);
- const voice=createVoiceAssistant();assistant.after(voice.panel);
- const live=createLiveAssistant();voice.panel.after(live.panel);
  const tabs = document.createElement('nav');tabs.className='view-tabs';tabs.setAttribute('aria-label','Planner views');
  tabs.innerHTML='<button id="planner-tab" class="active" type="button" aria-pressed="true">Trip planner</button><button id="assistant-tab" type="button" aria-pressed="false">Travel Assistant</button><button id="documents-tab" type="button" aria-pressed="false">Upload documents</button><button id="downloads-tab" type="button" aria-pressed="false">Downloads</button><button id="architecture-tab" type="button" aria-pressed="false">Architecture</button>';
  document.querySelector('header').after(tabs);
- const voiceTab=document.createElement('button');voiceTab.id='voice-tab';voiceTab.type='button';
- voiceTab.textContent='Assistant Voice Local';voiceTab.setAttribute('aria-pressed','false');
- document.querySelector('#assistant-tab').after(voiceTab);
- const liveTab=document.createElement('button');liveTab.id='live-tab';liveTab.type='button';
- liveTab.textContent='Assistant Voice OpenAI Live';liveTab.setAttribute('aria-pressed','false');voiceTab.after(liveTab);
  function showView(view) {
-  voice.panel.hidden=view!=='voice';if(view!=='voice')voice.stop();
-  live.panel.hidden=view!=='live';if(view!=='live')live.stop();
   workspace.hidden=view!=='planner';panel.hidden=view!=='documents';downloads.hidden=view!=='downloads';architecture.hidden=view!=='architecture';assistant.hidden=view!=='assistant';
-  for(const name of ['planner','assistant','voice','live','documents','downloads','architecture']) {
+  for(const name of ['planner','assistant','documents','downloads','architecture']) {
    const button=document.querySelector(`#${name}-tab`);
    button.classList.toggle('active',name===view);
    button.setAttribute('aria-pressed',String(name===view));
   }
-  for(const name of ['planner','assistant','voice','live']) {
+  for(const name of ['planner','assistant']) {
    const button=document.querySelector(`#side-${name}`);
    button.classList.toggle('nav-active',view===name);
    button.setAttribute('aria-pressed',String(view===name));
@@ -52,10 +41,6 @@ export function setupDocuments() {
  document.querySelector('#assistant-tab').onclick=()=>showView('assistant');
  document.querySelector('#side-planner').onclick=()=>showView('planner');
  document.querySelector('#side-assistant').onclick=()=>showView('assistant');
- document.querySelector('#voice-tab').onclick=()=>showView('voice');
- document.querySelector('#side-voice').onclick=()=>showView('voice');
- document.querySelector('#live-tab').onclick=()=>showView('live');
- document.querySelector('#side-live').onclick=()=>showView('live');
  document.querySelector('#documents-tab').onclick=()=>showView('documents');
  document.querySelector('#downloads-tab').onclick=()=>showView('downloads');
  document.querySelector('#architecture-tab').onclick=()=>showView('architecture');

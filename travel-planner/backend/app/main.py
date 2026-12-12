@@ -23,8 +23,6 @@ from .travel_planner_agent.document_answers import classify_request, answer_docu
 app.include_router(documents_router)
 from .travel_planner_chatbot.agent import chat_reply
 from .travel_planner_chatbot.schemas import ChatRequest
-from .shared.live import router as live_router
-app.include_router(live_router)
 
 
 @app.middleware('http')
@@ -63,8 +61,7 @@ def chat(payload: ChatRequest):
         validate_input(payload.message)
         for item in payload.history:
             validate(item.content, 60000)
-        answer = (chat_reply(payload.message, payload.history, voice=True)
-                  if payload.voice else chat_reply(payload.message, payload.history))
+        answer = chat_reply(payload.message, payload.history)
         # Only return the completed, approved answer.
         validate_output(answer)
         return {'answer': answer, 'guardrails': {'allowed': True}}
