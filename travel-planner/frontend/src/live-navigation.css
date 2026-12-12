@@ -1,0 +1,9 @@
+/* Keep the expanding lesson navigation inside smaller screens. */
+.view-tabs { overflow-x:auto; }
+.sidebar-view { min-width:0; }
+.sidebar-view svg { flex-shrink:0; }
+@media (max-width:800px) {
+  .sidebar { max-width:100%; overflow-x:auto; }
+  .sidebar > * { flex-shrink:0; }
+  .sidebar-view { white-space:nowrap; }
+}
