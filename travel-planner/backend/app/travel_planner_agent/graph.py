@@ -1,6 +1,15 @@
+from langgraph.graph import END, START, StateGraph
+
+from .nodes import (
+    activity_node,
+    critic_node,
+    flight_node,
+    hotel_node,
+    manager_node,
+    revision_node,
+    synthesis_node,
+)
 from .state import TravelState
-from .nodes import manager_node, flight_node, hotel_node, activity_node, synthesis_node, critic_node, revision_node
-from langgraph.graph import StateGraph, START, END
 
 graph = StateGraph(TravelState)
 

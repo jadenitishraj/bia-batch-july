@@ -1,9 +1,10 @@
 """Request routing and document answers; no changes to notebook or RAG internals."""
-from .guardrails import POLICY, wrap_user_input
 from pydantic import BaseModel, Field
-from .models import model
-from .documents import retrieve
-from .logger import logger
+
+from ..shared.documents import retrieve
+from ..shared.guardrails import POLICY, wrap_user_input
+from ..shared.logger import logger
+from ..shared.models import model
 
 
 class RequestIntent(BaseModel):

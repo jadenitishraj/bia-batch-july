@@ -1,6 +1,14 @@
 from langsmith import traceable
-from .agents import ask, manager_agent, flight_agent, hotel_agent, activity_agent, critic_agent
-from .logger import logger
+
+from ..shared.logger import logger
+from .agents import (
+    activity_agent,
+    ask,
+    critic_agent,
+    flight_agent,
+    hotel_agent,
+    manager_agent,
+)
 
 
 @traceable

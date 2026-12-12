@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from app.main import app
-from app.document_answers import RequestIntent
+from app.travel_planner_agent.document_answers import RequestIntent
 
 
 class DocumentTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class DocumentTests(unittest.TestCase):
                 self.assertEqual(actual, expected, relative)
 
     def test_document_only_does_not_run_trip_graph(self):
-        with patch('app.main.classify_request', return_value=RequestIntent(travel=False, documents=True)), patch('app.main.answer_documents', return_value={'answer': 'Meet at 9:15. Source: guide.md', 'context': 'Source: guide.md\nMeet at 9:15.'}), patch('app.graph.travel_planner') as graph:
+        with patch('app.main.classify_request', return_value=RequestIntent(travel=False, documents=True)), patch('app.main.answer_documents', return_value={'answer': 'Meet at 9:15. Source: guide.md', 'context': 'Source: guide.md\nMeet at 9:15.'}), patch('app.travel_planner_agent.graph.travel_planner') as graph:
             response = TestClient(app).post('/api/plan', json={'request': 'What time does my document say?'})
         graph.astream.assert_not_called()
         events = [json.loads(line) for line in response.text.splitlines()]
@@ -33,13 +33,13 @@ class DocumentTests(unittest.TestCase):
         class FakeGraph:
             async def astream(self, *args, **kwargs):
                 yield {'revision': {'final_plan': 'Original trip answer'}}
-        with patch('app.main.classify_request', return_value=RequestIntent(travel=True, documents=True)), patch('app.main.answer_documents', return_value={'answer': 'Document fact', 'context': 'Evidence'}), patch('app.graph.travel_planner', FakeGraph()):
+        with patch('app.main.classify_request', return_value=RequestIntent(travel=True, documents=True)), patch('app.main.answer_documents', return_value={'answer': 'Document fact', 'context': 'Evidence'}), patch('app.travel_planner_agent.graph.travel_planner', FakeGraph()):
             response = TestClient(app).post('/api/plan', json={'request': 'Plan a trip and use my document'})
         results = [json.loads(line)['answer'] for line in response.text.splitlines() if json.loads(line)['type'] == 'result']
         self.assertEqual(results[-1], 'Original trip answer\n\n---\n\n## From your documents\n\nDocument fact')
 
     def test_upload_keeps_filename_and_calls_ingestion(self):
-        with tempfile.TemporaryDirectory() as directory, patch('app.documents.UPLOADS', Path(directory)), patch('app.documents.ingest', return_value={'chunks_created': 3}) as ingest:
+        with tempfile.TemporaryDirectory() as directory, patch('app.shared.documents.UPLOADS', Path(directory)), patch('app.shared.documents.ingest', return_value={'chunks_created': 3}) as ingest:
             response = TestClient(app).post('/api/documents/upload', files={'file': ('../guide.md', b'# Guide\nSome text', 'text/markdown')})
             self.assertEqual(response.status_code, 200)
             saved = ingest.call_args.args[0]
@@ -55,7 +55,7 @@ class DocumentTests(unittest.TestCase):
         class FakeGraph:
             async def astream(self, *args, **kwargs):
                 yield {'revision': {'final_plan': 'Original trip answer'}}
-        with patch('app.main.classify_request', return_value=RequestIntent(travel=True, documents=True)), patch('app.main.answer_documents', side_effect=RuntimeError('private payload')), patch('app.graph.travel_planner', FakeGraph()):
+        with patch('app.main.classify_request', return_value=RequestIntent(travel=True, documents=True)), patch('app.main.answer_documents', side_effect=RuntimeError('private payload')), patch('app.travel_planner_agent.graph.travel_planner', FakeGraph()):
             response = TestClient(app).post('/api/plan', json={'request': 'Plan a trip with documents'})
         self.assertIn('Original trip answer', response.text)
         self.assertIn('Document retrieval failed', response.text)

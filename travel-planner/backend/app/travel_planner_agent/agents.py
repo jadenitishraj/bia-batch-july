@@ -1,7 +1,9 @@
-from .guardrails import with_policy, wrap_user_input
-from .registry import TOOL_REGISTRY
-from .models import model
 from langchain.agents import create_agent
+
+from ..shared.guardrails import with_policy, wrap_user_input
+from ..shared.models import model
+from .registry import TOOL_REGISTRY
+
 
 def ask(agent, question: str) -> str:
     """Send a question to an agent and get its final answer back as plain text."""

@@ -1,6 +1,5 @@
-"""HTTP interface for the notebook's unchanged travel planning graph."""
+"""HTTP APIs for Trip Planner and the conversational Travel Assistant."""
 import json
-import os
 import re
 from typing import Annotated
 from pathlib import Path
@@ -8,19 +7,22 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env')
-from .logger import logger
-from .metrics import setup_metrics
-from .guardrails import BLOCK_MESSAGE, PolicyBlocked, validate_input, validate_output
-from .planning import create_plan
+from .shared.logger import logger
+from .shared.metrics import setup_metrics
+from .shared.models import configured
+from .shared.guardrails import BLOCK_MESSAGE, PolicyBlocked, validate, validate_input, validate_output
+from .travel_planner_agent.planning import create_plan
 app = FastAPI(title='Travel Planner')
 setup_metrics(app)
-from .documents import router as documents_router
-from .document_answers import classify_request, answer_documents
+from .shared.documents import router as documents_router
+from .travel_planner_agent.document_answers import classify_request, answer_documents
 app.include_router(documents_router)
+from .travel_planner_chatbot.agent import chat_reply
+from .travel_planner_chatbot.schemas import ChatRequest
 
 
 @app.middleware('http')
@@ -52,9 +54,28 @@ def plan_guarded(payload: TripRequest):
         raise HTTPException(503, 'Planning or policy validation could not finish. Please try again.') from None
 
 
+@app.post('/api/chat')
+def chat(payload: ChatRequest):
+    try:
+        # Check the new question before the agent can call tools.
+        validate_input(payload.message)
+        for item in payload.history:
+            validate(item.content, 60000)
+        answer = chat_reply(payload.message, payload.history)
+        # Only return the completed, approved answer.
+        validate_output(answer)
+        return {'answer': answer, 'guardrails': {'allowed': True}}
+    except PolicyBlocked as error:
+        logger.info('Assistant blocked content (%s)', error.reason)
+        raise HTTPException(400, BLOCK_MESSAGE) from None
+    except Exception as error:
+        logger.error('Assistant failed (%s)', type(error).__name__)
+        raise HTTPException(503, 'The assistant could not reply. Please try again.') from None
+
+
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'configured': bool(os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY'))}
+    return {'status': 'ok', 'configured': configured}
 
 
 @app.post('/api/plan')
@@ -64,10 +85,10 @@ async def plan(payload: TripRequest):
         answer = "Hi! I can help plan your trip or answer questions about your uploaded documents. Where would you like to start?"
         events = [{'type': 'started'}, {'type': 'result', 'answer': answer}, {'type': 'done'}]
         return StreamingResponse(iter(json.dumps(event) + '\n' for event in events), media_type='application/x-ndjson')
-    if not bool(os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY')):
+    if not configured:
 
         raise HTTPException(503, 'Configure the selected AI provider and its API key in the project .env, then restart the backend.')
-    from .graph import travel_planner
+    from .travel_planner_agent.graph import travel_planner
 
     def event(data):
         return json.dumps(data) + '\n'

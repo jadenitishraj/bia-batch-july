@@ -1,4 +1,13 @@
-from .tools import search_flights, search_hotels, search_activities, search_restaurants, get_weather, get_travel_tips, convert_currency
+from ..shared.tools import (
+    convert_currency,
+    get_travel_tips,
+    get_weather,
+    search_activities,
+    search_flights,
+    search_hotels,
+    search_restaurants,
+)
+
 TOOL_REGISTRY = {
     "flight_agent":   [search_flights, convert_currency],
     "hotel_agent":    [search_hotels, convert_currency, get_travel_tips],
