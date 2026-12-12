@@ -1,7 +1,7 @@
 """Chat messages and request fields."""
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
@@ -13,7 +13,6 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     message: Text
-    voice: StrictBool = False
     history: list[ChatMessage] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode='after')

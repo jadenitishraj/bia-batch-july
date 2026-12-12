@@ -1,3 +1,0 @@
-mlx-audio[stt,tts,server]==0.6.10
-soundfile
-httpx
