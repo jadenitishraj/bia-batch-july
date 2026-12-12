@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Speech interfaces lesson: TTS, STT, local Parakeet and Qwen with MLX and FastAPI, then GPT-Live over WebRTC with the existing Travel Assistant."><title>Speech interfaces · Local and Live Voice</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,800;9..144,900&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Inter+Tight:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"><style>
+:root{
+  --bg:#09090e;--ink:#f4f1ea;--ink-dim:#aba7b9;--ink-faint:#5f5a72;
+  --sky:#0ea5e9;--emerald:#10b981;--indigo:#6366f1;--violet:#8b5cf6;--amber:#f59e0b;--rose:#f43f5e;--teal:#2dd4bf;--cyan:#22d3ee;
+  --card-bg:rgba(255,255,255,.03);--card-border:rgba(255,255,255,.08);--panel:rgba(255,255,255,.02);--accent:#2dd4bf;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter Tight',sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;overflow-x:hidden;background-color:#08080c;
+  background-image:radial-gradient(circle at 12% 45%, rgba(45,212,191,.07), transparent 26%),radial-gradient(circle at 88% 28%, rgba(139,92,246,.07), transparent 26%);
+  background-attachment:fixed;
+}
+.container{max-width:1180px;margin:0 auto;padding:0 32px;position:relative;z-index:2}
+.display{font-family:'Fraunces',serif;font-weight:900;letter-spacing:-.04em;line-height:.95}
+.label{font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.18em;font-size:11px;color:var(--ink-dim)}
+
+/* sitenav */
+.sitenav{position:sticky;top:0;z-index:120;background:rgba(8,8,12,.93);backdrop-filter:blur(16px);border-bottom:1px solid var(--card-border)}
+.sitenav-inner{max-width:1180px;margin:0 auto;padding:12px 32px;display:flex;align-items:center;gap:18px}
+.brand{font-family:'Fraunces',serif;font-weight:800;font-size:16px;letter-spacing:-.02em;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand em{font-style:italic;font-weight:300;color:var(--teal)}
+.nav-spacer{flex:1}
+.nav-prevnext{display:flex;gap:8px}
+.nav-prevnext a,.nav-prevnext button,.home-link{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;padding:8px 12px;border:1px solid var(--card-border);border-radius:5px;color:var(--ink-dim);text-decoration:none;transition:all .18s;background:transparent;cursor:pointer}
+.nav-prevnext a:hover,.nav-prevnext button:hover,.home-link:hover{color:#fff;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.home-link{white-space:nowrap;flex:0 0 auto}
+.nav-prevnext .disabled{opacity:.3;pointer-events:none}
+.dropdown{position:relative}
+.dropbtn{font:600 12px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;padding:9px 14px;background:color-mix(in srgb,var(--accent) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);border-radius:6px;color:#c7f5ee;cursor:pointer;display:flex;align-items:center;gap:8px}
+.dropbtn .chev{transition:transform .2s}
+.dropdown.open .chev{transform:rotate(180deg)}
+.dropmenu{position:absolute;top:calc(100% + 8px);left:0;min-width:420px;max-height:70vh;overflow-y:auto;background:#0b0b12;border:1px solid color-mix(in srgb,var(--accent) 30%,var(--card-border));border-radius:10px;padding:8px;box-shadow:0 24px 70px rgba(0,0,0,.6);display:none;z-index:130}
+.dropdown.open .dropmenu{display:block;animation:fadeIn .2s ease}
+.dropmenu a{display:flex;gap:12px;align-items:baseline;padding:10px 12px;border-radius:7px;text-decoration:none;color:var(--ink-dim);transition:all .15s;cursor:pointer}
+.dropmenu a:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.dropmenu a.cur{background:color-mix(in srgb,var(--accent) 16%,transparent);color:#fff}
+.dropmenu a .dn{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12px;color:var(--teal);flex:0 0 26px}
+.dropmenu a .dt{font-size:14.5px;font-weight:400;line-height:1.3}
+.dropmenu .part{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);padding:12px 12px 6px}
+
+/* progress rail */
+.rail{height:2px;background:rgba(255,255,255,.05)}
+.rail-fill{height:100%;background:linear-gradient(90deg,var(--teal),var(--violet));width:0;transition:width .35s ease}
+
+/* hero */
+.hero{min-height:82vh;display:flex;flex-direction:column;justify-content:center;padding:70px 0 60px;position:relative}
+.hero .stage-num{font-family:'Fraunces',serif;font-style:italic;font-weight:300;font-size:14px;color:var(--ink-faint);margin-bottom:24px}
+.hero h1{font-size:clamp(40px,7.4vw,84px);margin-bottom:26px;background:linear-gradient(135deg,var(--teal),var(--sky),var(--violet));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+.hero h1 em{font-style:italic;font-weight:300;color:var(--ink);-webkit-text-fill-color:var(--ink)}
+.hero .sub{font-size:clamp(18px,2.2vw,22px);max-width:880px;color:var(--ink-dim);margin-bottom:44px;font-weight:300}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;max-width:1040px}
+.stat{border-left:2px solid var(--card-border);padding-left:16px}
+.stat .num{font-family:'Fraunces',serif;font-size:32px;font-weight:800;letter-spacing:-.03em}
+.stat .label{margin-top:4px}
+
+/* slide transitions */
+.slide{display:none}
+.slide.active{display:block;animation:fadeIn .35s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.stage{padding:60px 0 80px;border-top:1px solid var(--card-border)}
+.stage-header{display:grid;grid-template-columns:80px 1fr;gap:24px;margin-bottom:34px;align-items:start}
+.stage-num-big{font-family:'Fraunces',serif;font-style:italic;font-size:56px;line-height:1;color:var(--accent);font-weight:300}
+.stage-title{font-family:'Fraunces',serif;font-weight:800;font-size:clamp(28px,4vw,42px);letter-spacing:-.03em;line-height:1.08;margin-bottom:12px}
+.stage-kicker{font-size:17px;color:var(--ink-dim);font-weight:300;max-width:880px}
+
+/* prose */
+.body-wrap{display:grid;grid-template-columns:80px 1fr;gap:24px}
+.prose{max-width:940px}
+.prose h3{font-family:'Fraunces',serif;font-weight:800;font-size:24px;letter-spacing:-.02em;margin:34px 0 14px;color:var(--ink)}
+.prose h3:first-child{margin-top:0}
+.prose h4{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:28px 0 12px}
+.prose p{font-size:16.5px;color:var(--ink-dim);font-weight:300;line-height:1.72;margin-bottom:15px}
+.prose p strong{color:var(--ink);font-weight:600}
+.prose ul{list-style:none;margin:6px 0 18px}
+.prose li{font-size:16px;color:var(--ink-dim);font-weight:300;line-height:1.65;padding-left:22px;position:relative;margin-bottom:9px}
+.prose li::before{content:"→";position:absolute;left:0;color:var(--accent);font-weight:700}
+.prose li strong{color:var(--ink);font-weight:600}
+code.inl{font-family:'JetBrains Mono',monospace;font-size:13.5px;background:rgba(45,212,191,.13);border:1px solid rgba(45,212,191,.24);border-radius:4px;padding:2px 6px;color:#b8f0e8}
+
+/* callouts */
+.callout{border-radius:8px;padding:18px 20px;margin:22px 0;border:1px solid;backdrop-filter:blur(8px);font-size:15.5px;font-weight:300;line-height:1.65}
+.callout .co-tag{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px;display:block}
+.callout p{margin:0 0 8px;font-size:15.5px;color:var(--ink-dim)}
+.callout p:last-child{margin-bottom:0}
+.callout strong{color:var(--ink);font-weight:600}
+.co-note{background:rgba(14,165,233,.06);border-color:rgba(14,165,233,.28)}.co-note .co-tag{color:var(--sky)}
+.co-win{background:rgba(16,185,129,.06);border-color:rgba(16,185,129,.28)}.co-win .co-tag{color:var(--emerald)}
+.co-trap{background:rgba(244,63,94,.07);border-color:rgba(244,63,94,.3)}.co-trap .co-tag{color:var(--rose)}
+.co-cost{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.3)}.co-cost .co-tag{color:var(--amber)}
+
+/* pairs (comparison) */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0 12px}
+.pcard{background:rgba(13,13,20,.7);border:1px solid var(--card-border);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+.pcard.bad{border-top:3px solid var(--rose)}
+.pcard.good{border-top:3px solid var(--emerald)}
+.p-head{display:flex;align-items:center;gap:9px;padding:13px 16px 11px;border-bottom:1px solid var(--card-border)}
+.p-sig{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px 'JetBrains Mono',monospace;flex:0 0 auto}
+.pcard.bad .p-sig{background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.42);color:var(--rose)}
+.pcard.good .p-sig{background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.4);color:var(--emerald)}
+.p-lab{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
+.pcard.bad .p-lab{color:var(--rose)}
+.pcard.good .p-lab{color:var(--emerald)}
+.p-sub{font:400 12px 'Inter Tight',sans-serif;color:var(--ink-faint);margin-left:auto;text-align:right}
+.p-prompt{margin:0;padding:16px 18px;background:rgba(255,255,255,.012);overflow-x:auto}
+.p-prompt code{font-family:'JetBrains Mono',monospace;font-size:12.6px;line-height:1.72;color:#cfd3e0;white-space:pre-wrap}
+.p-why{padding:14px 18px;border-top:1px solid var(--card-border);font-size:13.8px;color:var(--ink-dim);font-weight:300;line-height:1.6}
+.p-why strong{color:var(--ink);font-weight:600}
+
+/* code cards & grids */
+.code-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:20px 0}
+.code-card{display:flex;align-items:center;gap:13px;background:rgba(13,13,20,.7);border:1px solid var(--card-border);border-left:3px solid var(--teal);border-radius:6px;padding:16px 18px;cursor:pointer;transition:all .18s}
+.code-card:hover{background:rgba(255,255,255,.05);transform:translateY(-2px);border-left-color:var(--emerald)}
+.code-card .cc-ico{font:700 14px 'JetBrains Mono',monospace;color:var(--teal);flex:0 0 auto}
+.code-card .cc-t{font-size:15px;color:var(--ink);font-weight:500;line-height:1.3}
+.code-card .cc-s{font:600 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-top:2px}
+.code-card .cc-go{margin-left:auto;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);flex:0 0 auto}
+.code-card:hover .cc-go{color:var(--emerald)}
+
+.vocab-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0 8px}
+.vocab{background:var(--card-bg);border:1px solid var(--card-border);border-left:3px solid var(--accent);border-radius:6px;padding:16px 18px}
+.vocab .vt{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13.5px;color:#b8f0e8;margin-bottom:6px}
+.vocab .vd{font-size:14.5px;color:var(--ink-dim);font-weight:300;line-height:1.55}
+
+/* codeblock */
+.codeblock{background:#0c0c13;border:1px solid var(--card-border);border-radius:8px;margin:20px 0;overflow:hidden}
+.cb-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--card-border);background:rgba(255,255,255,.02)}
+.cb-t{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.cb-lang{font:600 10px 'JetBrains Mono',monospace;color:var(--ink-faint);text-transform:uppercase}
+.cb-body{padding:16px 18px;margin:0;overflow-x:auto}
+.cb-body code{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.75;color:#d8deea;white-space:pre-wrap}
+.cb-body .kw{color:#c678dd;font-weight:600}
+.cb-body .fn{color:#61afef}
+.cb-body .str{color:#98c379}
+.cb-body .cm{color:#5c6370;font-style:italic}
+.cb-body .op{color:#56b6c2;font-weight:700}
+.cb-body .cls{color:#e5c07b}
+
+/* visual diagram box */
+.diagram-box{background:rgba(12,12,18,.8);border:1px solid var(--card-border);border-radius:10px;padding:24px;margin:22px 0;text-align:center}
+.diag-flow{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:16px 0}
+.diag-node{background:rgba(45,212,191,.1);border:1px solid rgba(45,212,191,.35);padding:10px 16px;border-radius:6px;font:600 13px 'JetBrains Mono',monospace;color:#c7f5ee}
+.diag-node.hl{background:rgba(139,92,246,.15);border-color:rgba(139,92,246,.45);color:#dcd6ff}
+.diag-arr{color:var(--accent);font-weight:700;font-size:18px}
+
+/* pager */
+.pager{display:flex;justify-content:space-between;gap:14px;margin-top:48px;padding-top:28px;border-top:1px solid var(--card-border)}
+.pager button{background:var(--card-bg);border:1px solid var(--card-border);border-radius:8px;padding:12px 18px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;text-align:left;transition:all .18s}
+.pager button:hover:not(:disabled){background:rgba(255,255,255,.06);border-color:var(--accent)}
+.pager button.rt{margin-left:auto;text-align:right}
+.pager button:disabled{opacity:.25;cursor:default}
+.pager .pg-l{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:3px}
+.pager .pg-t{font-size:14px;font-weight:500}
+
+/* quiz */
+.quiz{background:rgba(13,13,20,.6);border:1px solid var(--card-border);border-radius:10px;padding:22px 24px;margin:24px 0}
+.q-title{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:14px}
+.opts{display:grid;gap:9px}
+.opt{background:rgba(255,255,255,.025);border:1px solid var(--card-border);border-radius:6px;padding:12px 16px;font-size:14.5px;color:var(--ink-dim);cursor:pointer;text-align:left;transition:all .15s;font-family:inherit}
+.opt:hover:not(:disabled){background:rgba(255,255,255,.06);color:var(--ink)}
+.opt.correct{background:rgba(16,185,129,.14)!important;border-color:rgba(16,185,129,.5)!important;color:#6ee7b7!important}
+.opt.wrong{background:rgba(244,63,94,.14)!important;border-color:rgba(244,63,94,.5)!important;color:#fda4af!important}
+.opt:disabled{cursor:default}
+.explain{margin-top:14px;font-size:14px;color:var(--ink-dim);display:none;line-height:1.6;border-top:1px dashed var(--card-border);padding-top:10px}
+.explain.show{display:block;animation:fadeIn .2s ease}
+
+/* table */
+.comp-table{width:100%;border-collapse:collapse;margin:22px 0;font-size:14.5px}
+.comp-table th,.comp-table td{border:1px solid var(--card-border);padding:12px 16px;text-align:left}
+.comp-table th{background:rgba(255,255,255,.04);font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.comp-table tr:nth-child(even){background:rgba(255,255,255,.015)}
+
+.foot{text-align:center;padding:40px 0;color:var(--ink-faint);font-size:13px;border-top:1px solid var(--card-border);margin-top:40px}
+
+@media(max-width:820px){
+  .hero h1{font-size:38px}
+  .stage-header,.body-wrap{grid-template-columns:1fr;gap:12px}
+  .stage-num-big{font-size:36px}
+  .stats,.pair,.vocab-grid,.code-cards{grid-template-columns:1fr}
+  .container{padding:0 20px}
+  .sitenav-inner{padding:12px 20px}
+  .dropmenu{min-width:300px}
+}
+
+.prose{min-width:0;width:100%;overflow-x:auto}.compare{display:grid;grid-template-columns:1fr 1fr;gap:24px}.compare>div{min-width:0}pre{background:#101019;border:1px solid var(--card-border);padding:22px;border-radius:8px;overflow:auto;font:13px/1.65 'JetBrains Mono',monospace;white-space:pre;margin:12px 0 24px}h3{color:var(--teal)}.sources a,a{color:var(--teal)}.flow{font-size:24px;line-height:2;padding:24px 0;color:var(--teal)}.reveal{margin:18px 0;padding:18px;border-left:2px solid var(--teal)}summary{cursor:pointer;color:var(--ink);font-weight:600}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:4px}table{width:100%;border-collapse:collapse}td,th{padding:14px;text-align:left;border-bottom:1px solid var(--card-border);vertical-align:top}.foot{padding:24px;text-align:center;color:var(--ink-faint)}@media(max-width:760px){.compare{grid-template-columns:1fr}.dropmenu{min-width:0;width:min(85vw,420px)}.brand{display:none}.body-wrap,.stage-header{grid-template-columns:1fr}.stage-num-big{font-size:32px}.container{padding:0 20px}}@media print{.slide{display:block!important;break-before:page}.sitenav,.pager,.foot{display:none}body{background:white;color:black}.prose p,.prose li{color:#222}pre{white-space:pre-wrap;color:black;background:#eee}.stage{padding:20px 0}}
+
+.body-wrap{grid-template-columns:1fr}.body-wrap>div:first-child:empty{display:none}.prose{max-width:none}pre{font-size:14px;line-height:1.7}.compare h3{font-size:22px}.stage-kicker{font-weight:400}.prose p,.prose li{font-weight:400} .pager button:disabled{opacity:.3;cursor:default}
+
+.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+
+.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+
+.flowgraph{max-width:940px;margin:28px auto;text-align:center}.flowgraph>div,.workergrid>div{padding:16px;border:1px solid var(--card-border);border-radius:6px;background:var(--card-bg)}.flowgraph>span{display:block;padding:8px;color:var(--teal)}.workergrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.workergrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere} .sitenav-inner{flex-wrap:wrap} .stage-title{overflow-wrap:anywhere} .stage{min-height:80vh} .slide-count{font:12px monospace;color:var(--ink-dim)} @media(max-width:760px){.workergrid{grid-template-columns:1fr}.sitenav-inner{gap:8px}.nav-spacer{display:none}.nav-prevnext{margin-left:auto}}
+
+:root{--accent:#2dd4bf}
+body{font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif}
+.slide .stage{border-top:0;padding:48px 0 62px;min-height:calc(100vh - 64px)}
+.stage-header{margin-bottom:25px}.stage-num-big{font-size:48px}.stage-title{font-size:clamp(28px,3vw,40px)}
+.prose{max-width:none}.prose p{font-size:18px;line-height:1.58}.prose li{font-size:17px}.prose h3{font-size:23px}
+.prose p:last-child{margin-bottom:0}.prose a{color:#7dd3fc;text-underline-offset:4px}
+.stage-kicker{font-size:18px}.codeblock{margin:17px 0}.cb-body{padding:16px 19px}.cb-body code{font-size:15px;line-height:1.58;tab-size:4;overflow-wrap:anywhere;white-space:pre-wrap}.cb-t{font-size:10px;letter-spacing:.04em;text-transform:none}.cb-lang{font-size:10px}
+.comp-table{font-size:16px}.comp-table th{font-size:11px}.comp-table td{line-height:1.48}.comp-table th,.comp-table td{padding:11px 14px}.table-wrap{overflow-x:auto}.table-wrap table{min-width:580px}
+.callout{font-size:17px;line-height:1.5;padding:16px 19px}.callout strong{font-weight:600}
+.cover-title{font-size:clamp(40px,5vw,72px);line-height:1.04;margin:30px 0;color:var(--teal)}.cover-title em{color:var(--ink);font-weight:300}
+.number-flow{list-style:none!important;display:flex;flex-wrap:wrap;gap:22px;margin:24px 0!important;padding:0!important}
+.number-flow>li{display:flex;align-items:flex-start;flex:1 1 170px;min-width:0;gap:12px;padding:15px 8px 14px 0!important;position:relative;border-top:2px solid rgba(45,212,191,.45);margin:0!important}
+.number-flow>li:before{display:none!important}.number-flow>li:not(:last-child):after{content:'→';position:absolute;right:-17px;top:15px;color:var(--teal);font-size:20px}
+.number-flow strong{display:block;font-size:17px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}.number-flow small{display:block;font-size:15px;line-height:1.45;color:var(--ink-dim);margin-top:7px;overflow-wrap:anywhere}
+.step-num{font:700 16px 'JetBrains Mono',monospace;color:var(--teal);flex:0 0 24px;line-height:1.5}
+.number-flow.vertical{display:grid;grid-template-columns:1fr;gap:14px;border-left:2px solid rgba(45,212,191,.25);padding-left:22px!important}
+.number-flow.vertical>li{border:0;padding:2px 0!important;flex:none;min-width:0}.number-flow.vertical>li:not(:last-child):after{content:'↓';left:-31px;top:24px;right:auto;font-size:16px}.number-flow.vertical strong{font-size:17px}.number-flow.vertical small{margin-top:2px;font-size:15px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:20px 0}.lanes h3{margin-top:0}.lanes>div{min-width:0}.simple-col{min-width:0}.simple-col h3{margin-top:0}.pair{gap:28px}.pair .cb-body code{font-size:13.5px}
+.process-box{border:1px solid var(--card-border);padding:22px;margin:20px 0}.timeline{display:grid;gap:14px;margin:26px 0}.timeline-row{display:grid;grid-template-columns:135px repeat(4,1fr);gap:10px;align-items:stretch}.timeline-row span{font-size:15px;color:var(--teal);padding:14px 0}.timeline-row b{font-size:14px;line-height:1.4;font-weight:500;padding:14px;background:rgba(14,165,233,.09);border-bottom:2px solid var(--sky)}.timeline-row b.green{border-color:var(--emerald);background:rgba(16,185,129,.12)}.timeline-row b.muted{opacity:.5;border-color:var(--ink-faint)}
+.slots{display:grid;grid-template-columns:1fr 1fr 2fr;gap:18px;margin:26px 0}.slot,.waiting{padding:20px;border-top:3px solid var(--emerald);background:rgba(16,185,129,.06)}.waiting{border-color:var(--amber);background:rgba(245,158,11,.06)}.slots strong,.slots span{display:block}.slots span{margin-top:12px;color:var(--ink-dim)}
+.part-label{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--teal);margin:0 0 10px;text-transform:uppercase}.slide-count{font:500 11px 'JetBrains Mono',monospace;color:var(--ink-dim);white-space:nowrap}.dropmenu{min-width:440px}.dropmenu .part{color:var(--teal);font-size:11px}.dropmenu a .dt{font-size:14px}.nav-prevnext button:disabled{opacity:.3;cursor:default}
+.notes{margin-top:28px;border-top:1px solid var(--card-border);padding-top:12px;font-size:13px;color:var(--ink-dim)}.notes summary{cursor:pointer;font:500 12px 'JetBrains Mono',monospace}.notes p,.notes li{font-size:13px;margin:7px 0}.notes ul{padding-left:0}.notes a{overflow-wrap:anywhere}.reference-list{columns:2;column-gap:35px}.reference-list p{break-inside:avoid;font-size:16px}.nav-tool{font:600 11px 'JetBrains Mono',monospace;color:var(--ink-dim);background:transparent;border:1px solid var(--card-border);padding:8px 10px;border-radius:5px;cursor:pointer}.nav-tool:hover{color:var(--teal)}
+@media(max-width:820px){.container{padding:0 20px}.stage-header,.body-wrap{grid-template-columns:1fr}.stage-num-big{font-size:32px}.stage-header{gap:8px}.sitenav-inner{padding:10px 15px;gap:8px;flex-wrap:wrap}.brand{font-size:14px}.home-link{display:none}.slide-count{font-size:10px}.nav-prevnext button{padding:8px}.lanes,.pair{grid-template-columns:1fr}.timeline{overflow-x:auto}.timeline-row{min-width:760px}.slots{grid-template-columns:1fr}.dropmenu{min-width:min(440px,calc(100vw - 30px))}.reference-list{columns:1}.number-flow{gap:16px}.number-flow>li{flex-basis:100%}.number-flow>li:after{display:none}.cb-body code{font-size:13px}.cover-title{font-size:42px}}
+@media print{body{background:white!important;color:#111!important;background-image:none!important}.sitenav,.notes,.foot{display:none!important}.slide,.slide.active{display:block!important;animation:none!important;break-after:page}.slide .stage{min-height:0;padding:20px 0}.container{max-width:none;padding:0 20px}.prose p,.prose li,.stage-kicker,.number-flow small{color:#333!important}.stage-title,.cover-title,.number-flow strong,.comp-table td,.cb-body code{color:#111!important}.codeblock,.cb-head,.callout,.timeline-row b,.process-box{background:#f7f7f7!important;border-color:#ccc!important}.stage-num-big,.step-num{color:#087e70!important}.comp-table th{color:#087e70!important}.prose strong{color:#111!important}.number-flow{break-inside:avoid}.cb-body code{font-size:11px}.stage-title{font-size:27px}.prose p{font-size:14px}}
+</style></head><body><nav aria-label="Presentation" class="sitenav"><div class="sitenav-inner"><a class="brand" href="index.html">BIA <em>Teaching decks</em></a><a class="home-link" href="index.html">Home</a><div class="dropdown" id="chDrop"><button aria-expanded="false" aria-controls="dropMenu" class="dropbtn" id="chDropBtn">Chapters ▾</button><div class="dropmenu" id="dropMenu"></div></div><div class="nav-spacer"></div><span class="slide-count" id="slideCount"></span><button class="nav-tool" id="printDeck">Print</button><div class="nav-prevnext"><button id="btnPrev">← Prev</button><button id="btnNext">Next →</button></div></div><div class="rail"><div class="rail-fill" id="railFill"></div></div></nav><main>
+<section class="slide active" id="slide-1" data-part="0" data-title="Speech interfaces" aria-label="Slide 1: Speech interfaces">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">01</div><div><div class="part-label">Lesson overview</div><h1 class="stage-title">Speech interfaces</h1><p class="stage-kicker">Local models and a live voice connection</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><h2 class="display cover-title">An agent that listens.<br><em>An answer you can hear.</em></h2><p>Two voice interfaces use the same Travel Assistant backend. Learn the audio pieces, then follow the code.</p><ol class="number-flow "><li><span class="step-num">1</span><div><strong>TTS</strong><small>Turn text into speech</small></div></li><li><span class="step-num">2</span><div><strong>STT</strong><small>Turn speech into text</small></div></li><li><span class="step-num">3</span><div><strong>Conversation</strong><small>Connect audio to the existing agent</small></div></li></ol></div></div></div></div></section>
+<section class="slide" id="slide-2" data-part="0" data-title="The lesson route" aria-label="Slide 2: The lesson route">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">02</div><div><div class="part-label">Lesson overview</div><h1 class="stage-title">The lesson route</h1><p class="stage-kicker">Understand each piece before joining the pieces</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Part</th><th scope="col">What we will build or inspect</th></tr></thead><tbody><tr><td>Text to speech</td><td>Choose a voice model and stream its generated audio.</td></tr><tr><td>Speech to text</td><td>Capture a microphone turn and read its transcript.</td></tr><tr><td>Assistant Voice Local</td><td>Parakeet, the existing agent, and Qwen on this Mac.</td></tr><tr><td>Assistant Voice OpenAI Live</td><td>A WebRTC session that can delegate work to that same agent.</td></tr></tbody></table></div></div></div></div></div></section>
+<section class="slide" id="slide-3" data-part="1" data-title="Text to speech" aria-label="Slide 3: Text to speech">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">03</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">Text to speech</h1><p class="stage-kicker">TTS gives written words a voice</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Input text</span><span class="cb-lang">Text</span></div><pre class="cb-body"><code>Hello! Where would you like to go?</code></pre></div><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Text</strong><small>Words from the agent</small></div></li><li><span class="step-num">2</span><div><strong>TTS model</strong><small>Generate spoken sound</small></div></li><li><span class="step-num">3</span><div><strong>Speaker</strong><small>Play the audio</small></div></li></ol><p>TTS generates audio. The travel agent still decides what answer to give.</p></div></div></div></div></section>
+<section class="slide" id="slide-4" data-part="1" data-title="TTS choices" aria-label="Slide 4: TTS choices">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">04</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">TTS choices</h1><p class="stage-kicker">Different systems make different trade-offs</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Option</th><th scope="col">Where it runs</th><th scope="col">Why consider it</th></tr></thead><tbody><tr><td>Piper</td><td>Local engine and voice files</td><td>Small offline speech setup. Voice quality varies.</td></tr><tr><td>Kokoro</td><td>Local or hosted model</td><td>Compact 82-million-parameter model.</td></tr><tr><td>Qwen3-TTS</td><td>Local open model family</td><td>Expressive voice models; this app uses the smaller CustomVoice variant.</td></tr><tr><td>OpenAI TTS / ElevenLabs</td><td>Hosted APIs</td><td>Managed voice generation with provider usage charges.</td></tr></tbody></table></div><details class="notes"><summary>Sources and teaching note</summary><p>Listen to the same sentence in each system. This table is not a quality ranking or a claim that a newer model is always faster.</p><p><a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS model family</a></p><p><a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro model card</a></p><p><a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper project</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-5" data-part="1" data-title="A model and its inference engine" aria-label="Slide 5: A model and its inference engine">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">05</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">A model and its inference engine</h1><p class="stage-kicker">Downloading weights is only the first step</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Part</th><th scope="col">Plain meaning</th><th scope="col">In this project</th></tr></thead><tbody><tr><td>Model weights</td><td>The learned numbers that produce the voice</td><td>Qwen3-TTS CustomVoice 8-bit weights</td></tr><tr><td>Inference library</td><td>Software that runs those numbers</td><td>MLX Audio</td></tr><tr><td>Hardware framework</td><td>Operations optimized for this Mac</td><td>Apple MLX</td></tr><tr><td>API server</td><td>A URL the app can call</td><td>FastAPI included with MLX Audio</td></tr></tbody></table></div><p>One local speech server can host both speech models. The travel backend remains a separate process.</p><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://github.com/Neywa-Labs/mlx-audio" target="_blank" rel="noopener">MLX Audio and supported speech models</a></p><p><a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS model family</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-6" data-part="1" data-title="The Qwen speech request" aria-label="Slide 6: The Qwen speech request">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">06</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">The Qwen speech request</h1><p class="stage-kicker">The browser asks the local speech server for audio</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-api.js:32</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>  const response = await fetch(&#x27;/speech/v1/audio/speech&#x27;, {
+    method: &#x27;POST&#x27;, headers: { &#x27;Content-Type&#x27;: &#x27;application/json&#x27; },
+    body: JSON.stringify({ model: TTS, input: text, voice: &#x27;Ryan&#x27;, lang_code: &#x27;English&#x27;,
+      response_format: &#x27;pcm&#x27;, stream: true, streaming_interval: 0.5, max_tokens: 512 }),
+    signal,
+  });</code></pre></div><p>The selected built-in voice is Ryan. The app requests streamed, mono PCM audio. It does not clone the user’s voice.</p><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS model family</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-7" data-part="1" data-title="Streaming audio playback" aria-label="Slide 7: Streaming audio playback">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">07</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">Streaming audio playback</h1><p class="stage-kicker">Play the first useful audio while later audio is still generating</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-player.js:22</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>        const count = Math.floor(bytes.length / 2);
+        pending = bytes.slice(count * 2);
+        if (!count) continue;
+        const view = new DataView(bytes.buffer);
+        const samples = new Float32Array(count);
+        for (let i = 0; i &lt; count; i += 1) samples[i] = view.getInt16(i * 2, true) / 32768;</code></pre></div><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Read bytes</strong><small>A network read may end halfway through a sample</small></div></li><li><span class="step-num">2</span><div><strong>Decode samples</strong><small>Signed 16-bit values become audio samples</small></div></li><li><span class="step-num">3</span><div><strong>Schedule sound</strong><small>Queue buffers on the browser audio clock</small></div></li></ol><p>This player expects Qwen’s 24 kHz mono output. It keeps an odd trailing byte for the next network read.</p></div></div></div></div></section>
+<section class="slide" id="slide-8" data-part="1" data-title="A voice quality check" aria-label="Slide 8: A voice quality check">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">08</div><div><div class="part-label">01 · Text to speech</div><h1 class="stage-title">A voice quality check</h1><p class="stage-kicker">Quality and response time are separate questions</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Listen for</th><th scope="col">Try this</th></tr></thead><tbody><tr><td>Clarity</td><td>Names, airport codes, prices, and unfamiliar places.</td></tr><tr><td>Naturalness</td><td>A question, a short explanation, and an acknowledgment.</td></tr><tr><td>Delay</td><td>Measure the first audible sound, not only completion time.</td></tr><tr><td>Stability</td><td>Repeat the same phrase and listen for glitches.</td></tr></tbody></table></div><div class="callout co-note">A larger model may sound better on some examples while using more memory or taking longer. Measure the model on the computer that will run the demo.</div></div></div></div></div></section>
+<section class="slide" id="slide-9" data-part="2" data-title="Speech to text" aria-label="Slide 9: Speech to text">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">09</div><div><div class="part-label">02 · Speech to text</div><h1 class="stage-title">Speech to text</h1><p class="stage-kicker">STT gives the agent written words to reason about</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Microphone</strong><small>“Find flights to Singapore”</small></div></li><li><span class="step-num">2</span><div><strong>STT model</strong><small>Recognize the spoken words</small></div></li><li><span class="step-num">3</span><div><strong>Transcript</strong><small>Find flights to Singapore</small></div></li></ol><p>The transcript can contain mistakes. Show it so the user can see what the agent heard.</p></div></div></div></div></section>
+<section class="slide" id="slide-10" data-part="2" data-title="Whisper model sizes" aria-label="Slide 10: Whisper model sizes">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">10</div><div><div class="part-label">02 · Speech to text</div><h1 class="stage-title">Whisper model sizes</h1><p class="stage-kicker">“Tiers” here means model choices, not a separate company</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Whisper option</th><th scope="col">Typical trade-off</th></tr></thead><tbody><tr><td>Tiny / Base</td><td>Smaller models for lightweight experiments.</td></tr><tr><td>Small / Medium</td><td>More compute in exchange for an accuracy trade-off.</td></tr><tr><td>Large / Turbo</td><td>Larger or optimized variants; performance depends on hardware and language.</td></tr></tbody></table></div><p>OpenAI released Whisper code and weights. A local model has local compute costs; a hosted transcription API has separate billing.</p><details class="notes"><summary>Sources and teaching note</summary><p>The speed figures in Whisper’s README use a particular GPU and workload. They are not MacBook latency promises.</p><p><a href="https://github.com/openai/whisper" target="_blank" rel="noopener">OpenAI Whisper models</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-11" data-part="2" data-title="Parakeet in this app" aria-label="Slide 11: Parakeet in this app">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">11</div><div><div class="part-label">02 · Speech to text</div><h1 class="stage-title">Parakeet in this app</h1><p class="stage-kicker">A different local speech recognition model</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Choice</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Model</td><td>NVIDIA Parakeet TDT 0.6B v3</td></tr><tr><td>Parameters</td><td>About 600 million</td></tr><tr><td>Languages</td><td>English and 24 other European languages; this version does not include Hindi.</td></tr><tr><td>Mac implementation</td><td>MLX-compatible weights through MLX Audio</td></tr><tr><td>License</td><td>CC BY 4.0 model weights; keep the required attribution.</td></tr></tbody></table></div><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">NVIDIA Parakeet v3 model card</a></p><p><a href="https://github.com/Neywa-Labs/mlx-audio" target="_blank" rel="noopener">MLX Audio and supported speech models</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-12" data-part="2" data-title="The microphone recording" aria-label="Slide 12: The microphone recording">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">12</div><div><div class="part-label">02 · Speech to text</div><h1 class="stage-title">The microphone recording</h1><p class="stage-kicker">AudioWorklet collects samples without a text box</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-capture.js:8</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>  process(inputs) {
+    const channel = inputs[0]?.[0];
+    if (!channel) return true;
+    for (const sample of channel) {
+      this.samples[this.offset++] = sample;
+      if (this.offset === this.samples.length) {
+        this.port.postMessage(this.samples);
+        this.samples = new Float32Array(2048);
+        this.offset = 0;
+      }
+    }</code></pre></div><p>The worklet runs on the audio thread. It sends small arrays to the page. Its output stays silent, so the microphone is not played back through the speakers.</p></div></div></div></div></section>
+<section class="slide" id="slide-13" data-part="2" data-title="WAV into transcription" aria-label="Slide 13: WAV into transcription">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">13</div><div><div class="part-label">02 · Speech to text</div><h1 class="stage-title">WAV into transcription</h1><p class="stage-kicker">The server returns the recognized text</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-api.js</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>// The browser calls our Python backend, never the models or LLM provider directly.
+export async function transcribe(wav, signal) {
+  const body = new FormData();
+  body.append(&#x27;file&#x27;, wav, &#x27;recording.wav&#x27;);
+  const response = await fetch(&#x27;/api/transcribe&#x27;, { method: &#x27;POST&#x27;, body, signal });
+  if (!response.ok) throw new Error(&#x27;Transcription unavailable. Check the backend and local speech server.&#x27;);
+  const { text } = await response.json();
+  if (!text?.trim()) throw new Error(&#x27;No speech detected. Please try again.&#x27;);
+  if (text.length &gt; 4000) throw new Error(&#x27;That turn was too long. Please try a shorter question.&#x27;);
+  return text.trim();
+}
+</code></pre></div><p>The React app posts a WAV to its own Python backend. Python chooses Parakeet and calls the local speech server. Model identifiers stay in Python.</p></div></div></div></div></section>
+<section class="slide" id="slide-14" data-part="3" data-title="The local conversation path" aria-label="Slide 14: The local conversation path">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">14</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">The local conversation path</h1><p class="stage-kicker">Each stage has a visible job</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Listen</strong><small>Microphone samples</small></div></li><li><span class="step-num">2</span><div><strong>Transcribe</strong><small>Parakeet returns words</small></div></li><li><span class="step-num">3</span><div><strong>Reason</strong><small>Python support agent</small></div></li><li><span class="step-num">4</span><div><strong>Speak</strong><small>Qwen streams audio</small></div></li></ol><div class="callout co-note">STT and TTS run locally. The existing language-model provider still receives the transcribed question and can require internet access and billing.</div></div></div></div></div></section>
+<section class="slide" id="slide-15" data-part="3" data-title="One speech server, two models" aria-label="Slide 15: One speech server, two models">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">15</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">One speech server, two models</h1><p class="stage-kicker">MLX runs the models and FastAPI exposes the URLs</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th>Process</th><th>Local port</th><th>Job</th></tr></thead><tbody><tr><td>React frontend</td><td>5177</td><td>Orb, microphone, captions, playback</td></tr><tr><td>Customer Support backend</td><td>8010</td><td>STT/TTS requests and LangChain support agent</td></tr><tr><td>MLX Audio</td><td>8765</td><td>Parakeet and Qwen inference</td></tr></tbody></table></div><p>The frontend only calls Python. Python connects to the local speech server. Travel Planner is a separate project containing only OpenAI Live speech.</p></div></div></div></div></section>
+<section class="slide" id="slide-16" data-part="3" data-title="Silence ends a turn" aria-label="Slide 16: Silence ends a turn">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">16</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">Silence ends a turn</h1><p class="stage-kicker">A pause of about 600 milliseconds submits the question</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-recorder.js:69</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>    const energy = Math.sqrt(samples.reduce((sum, sample) =&gt; sum + sample * sample, 0) / samples.length);
+    if (energy &gt; 0.02) { speechMs += duration; silenceMs = 0; }
+    else silenceMs += duration;
+    if (speechMs &gt;= minimumSpeechMs &amp;&amp; silenceMs &gt;= 600) { stop(); return; }</code></pre></div><p>The code measures the audio level. Speech resets the silence counter. After enough speech followed by a pause, it finishes the recording.</p><div class="callout co-note">This is simple energy-based detection. Background noise can delay a turn, and a pause in the middle of a sentence can send it early. A half millisecond is too short for conversation.</div></div></div></div></div></section>
+<section class="slide" id="slide-17" data-part="3" data-title="Text while you speak" aria-label="Slide 17: Text while you speak">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">17</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">Text while you speak</h1><p class="stage-kicker">Previews and the completed transcript have different jobs</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/frontend/src/voice-recorder.js:73</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>    if (onPartial &amp;&amp; speechMs &gt;= minimumSpeechMs &amp;&amp; !previewBusy &amp;&amp; performance.now() - lastPreview &gt; 1500) {
+      lastPreview = performance.now();
+      previewBusy = true;
+      try { await onPartial(wav()); } catch { /* The final transcription can still succeed. */ }
+      finally { previewBusy = false; }
+    }</code></pre></div><p>About every 1.5 seconds, the app may transcribe the samples collected so far. It replaces the preview with the final transcript when the turn ends.</p><div class="callout co-note">These are periodic re-transcriptions of partial recordings. They are not token-by-token native streaming recognition.</div></div></div></div></div></section>
+<section class="slide" id="slide-18" data-part="3" data-title="A small support agent" aria-label="Slide 18: A small support agent">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">18</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">A small support agent</h1><p class="stage-kicker">Voice mode changes the answer style</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · customer-support/backend/agent.py</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>        &#x27;Reply in one or two short spoken sentences, at most 30 words. &#x27;
+        &#x27;Ask at most one clarifying question. Do not use markdown, lists, or URLs. &#x27;
+        &#x27;No company policy or customer account system is connected. &#x27;
+        &#x27;Never invent policies, order status, refunds, or completed actions. &#x27;
+        &#x27;Give general guidance and ask for the relevant non-sensitive details. &#x27;
+        &#x27;Do not ask for passwords, payment-card details, or government identifiers.&#x27;
+    ))
+    messages = [message.model_dump() for message in history]
+    messages.append({&#x27;role&#x27;: &#x27;user&#x27;, &#x27;content&#x27;: question})
+    result = agent.invoke({&#x27;messages&#x27;: messages}, config={&#x27;recursion_limit&#x27;: 5})
+    answer = result[&#x27;messages&#x27;][-1].text.strip()</code></pre></div><p>A small LangChain support agent answers in one or two spoken sentences. It has no customer account system, connected policies, or tools, so it must not claim refunds or account changes.</p></div></div></div></div></section>
+<section class="slide" id="slide-19" data-part="3" data-title="The support backend boundary" aria-label="Slide 19: The support backend boundary">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">19</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">The support backend boundary</h1><p class="stage-kicker">Only an approved backend answer reaches local TTS</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Validate</strong><small>Python limits recordings, text, and history.</small></div></li><li><span class="step-num">2</span><div><strong>Answer</strong><small>The support agent gives general guidance without claiming account access.</small></div></li><li><span class="step-num">3</span><div><strong>Speak</strong><small>Python forwards the answer to Qwen and streams PCM back.</small></div></li></ol><p>This standalone teaching app is separate from Travel Planner. Travel Planner retains its existing agent guardrails and tools.</p></div></div></div></div></section>
+<section class="slide" id="slide-20" data-part="3" data-title="Conversation states" aria-label="Slide 20: Conversation states">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">20</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">Conversation states</h1><p class="stage-kicker">The status explains what is happening</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Status</th><th scope="col">What the app is doing</th></tr></thead><tbody><tr><td>Listening</td><td>Collect microphone audio and detect a pause.</td></tr><tr><td>Hearing your words</td><td>Wait for the final transcript.</td></tr><tr><td>Thinking</td><td>Ask the existing agent.</td></tr><tr><td>Preparing voice</td><td>Request Qwen speech.</td></tr><tr><td>Speaking</td><td>Play streamed PCM, then listen again.</td></tr></tbody></table></div><p>The microphone pauses during playback in the local version. Tap the orb to stop the conversation.</p></div></div></div></div></section>
+<section class="slide" id="slide-21" data-part="3" data-title="Small files to follow" aria-label="Slide 21: Small files to follow">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">21</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">Small files to follow</h1><p class="stage-kicker">Read the coordinator, then follow one function call</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th>Customer Support file</th><th>Responsibility</th></tr></thead><tbody><tr><td>frontend/src/App.jsx</td><td>React orb, status, and transcript</td></tr><tr><td>frontend/src/voice.js</td><td>Conversation loop</td></tr><tr><td>frontend/src/voice-api.js</td><td>Call Python endpoints</td></tr><tr><td>backend/main.py</td><td>Transcribe, chat, speech routes</td></tr><tr><td>backend/agent.py</td><td>Short LangChain support answers</td></tr><tr><td>backend/speech.py</td><td>Call local Parakeet and Qwen</td></tr></tbody></table></div><p>Setup scripts live inside customer-support/local-speech. The model cache is downloaded separately.</p></div></div></div></div></section>
+<section class="slide" id="slide-22" data-part="3" data-title="Running the local models" aria-label="Slide 22: Running the local models">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">22</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">Running the local models</h1><p class="stage-kicker">Warm the models before teaching</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">From customer-support/local-speech</span><span class="cb-lang">Terminal</span></div><pre class="cb-body"><code>uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python download_models.py
+sh start.sh</code></pre></div><p>In another terminal, run <code class="inl">.venv/bin/python check_models.py</code> after the speech server starts. It exercises both real models and warms inference. Keep the existing app backend and frontend running.</p></div></div></div></div></section>
+<section class="slide" id="slide-23" data-part="3" data-title="A real local test" aria-label="Slide 23: A real local test">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">23</div><div><div class="part-label">03 · Local voice app</div><h1 class="stage-title">A real local test</h1><p class="stage-kicker">A synthetic microphone can test the whole flow</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Capture</strong><small>Feed a known spoken WAV into the browser.</small></div></li><li><span class="step-num">2</span><div><strong>Real services</strong><small>Python calls Parakeet, the support agent, and Qwen.</small></div></li><li><span class="step-num">3</span><div><strong>Observe</strong><small>Transcript, played answer, and resumed listening.</small></div></li><li><span class="step-num">4</span><div><strong>Stop</strong><small>Release microphone and playback resources.</small></div></li></ol><p>Keep deterministic API checks separate from real-model tests. A mocked response does not prove local inference works.</p></div></div></div></div></section>
+<section class="slide" id="slide-24" data-part="4" data-title="Assistant Voice OpenAI Live" aria-label="Slide 24: Assistant Voice OpenAI Live">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">24</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Assistant Voice OpenAI Live</h1><p class="stage-kicker">A managed live voice connection</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Browser</strong><small>Microphone and speaker</small></div></li><li><span class="step-num">2</span><div><strong>GPT-Live</strong><small>Manage the spoken interaction</small></div></li><li><span class="step-num">3</span><div><strong>Existing backend</strong><small>Handle delegated travel work</small></div></li></ol><p>Python creates a GPT-Live session and attaches a sideband WebSocket. The server default is <code class="inl">gpt-live-1.1</code>. This route uses a different transport from the local Parakeet and Qwen pipeline.</p><div class="callout co-note">Live can answer a greeting directly. The session instructions ask it to delegate travel and document questions to the existing backend.</div><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc?api=live" target="_blank" rel="noopener">OpenAI: WebRTC for GPT-Live</a></p><p><a href="https://developers.openai.com/api/reference/resources/live/methods/create" target="_blank" rel="noopener">OpenAI: Create a Live session</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-25" data-part="4" data-title="WebRTC and the data channel" aria-label="Slide 25: WebRTC and the data channel">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">25</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">WebRTC and the data channel</h1><p class="stage-kicker">Audio and JSON use different paths</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Path</th><th scope="col">What travels there</th></tr></thead><tbody><tr><td>WebRTC media tracks</td><td>Microphone audio and generated speech.</td></tr><tr><td>WebRTC data channel</td><td>Transcript updates, session status, and delegation events.</td></tr><tr><td>HTTP to our backend</td><td>Create a session; Python attaches its own control socket.</td></tr></tbody></table></div><p>A WebRTC data channel is not the app’s WebSocket route. Captions help the UI show words, while media tracks carry sound.</p><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc?api=live" target="_blank" rel="noopener">OpenAI: WebRTC for GPT-Live</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-26" data-part="4" data-title="Connecting the browser" aria-label="Slide 26: Connecting the browser">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">26</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Connecting the browser</h1><p class="stage-kicker">An offer and answer establish the media connection</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Microphone</strong><small>Ask from the start button</small></div></li><li><span class="step-num">2</span><div><strong>Peer connection</strong><small>Add audio tracks and an events channel</small></div></li><li><span class="step-num">3</span><div><strong>Local backend</strong><small>Exchange the SDP offer with OpenAI</small></div></li><li><span class="step-num">4</span><div><strong>Connected session</strong><small>Apply the answer and wait for session.started</small></div></li></ol><details class="notes"><summary>Sources and teaching note</summary><p>SDP describes a proposed media connection. It is not an API key. The long-lived project key remains on the server.</p><p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc?api=live" target="_blank" rel="noopener">OpenAI: WebRTC for GPT-Live</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-27" data-part="4" data-title="The server creates the Live session" aria-label="Slide 27: The server creates the Live session">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">27</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">The server creates the Live session</h1><p class="stage-kicker">The API key stays in Python</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · travel-planner/backend/app/shared/live.py:59</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>            response = await client.post(&#x27;https://api.openai.com/v1/live/sessions&#x27;,
+                headers={&#x27;Authorization&#x27;: f&#x27;Bearer {key}&#x27;, &#x27;Content-Type&#x27;: &#x27;application/json&#x27;},
+                json={&#x27;session&#x27;: session_config(), &#x27;transport&#x27;: {&#x27;type&#x27;: &#x27;webrtc&#x27;, &#x27;sdp&#x27;: offer.sdp}})</code></pre></div><p>The browser calls our session endpoint. Python creates the session, attaches its sideband, and returns the connection answer. Audio stays on WebRTC; agent calls stay in Python.</p><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://developers.openai.com/api/reference/resources/live/methods/create" target="_blank" rel="noopener">OpenAI: Create a Live session</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-28" data-part="4" data-title="Native speech and captions" aria-label="Slide 28: Native speech and captions">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">28</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Native speech and captions</h1><p class="stage-kicker">The browser keeps the visible words alongside the audio</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Event or stream</th><th scope="col">Role</th></tr></thead><tbody><tr><td>session.started</td><td>The Live session is ready for commands.</td></tr><tr><td>session.input_transcript.delta</td><td>Update the user’s visible words.</td></tr><tr><td>session.output_transcript.delta</td><td>Update the assistant’s visible words.</td></tr><tr><td>Remote media track</td><td>Play the actual assistant audio.</td></tr></tbody></table></div><details class="notes"><summary>Sources and teaching note</summary><p>Keep audio playback, transcript state, and backend task progress separate. The caption text is not the audio transport.</p><p><a href="https://developers.openai.com/api/docs/guides/live-conversations" target="_blank" rel="noopener">OpenAI: Managing GPT-Live sessions</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-29" data-part="4" data-title="Delegating travel work" aria-label="Slide 29: Delegating travel work">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">29</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Delegating travel work</h1><p class="stage-kicker">The live conversation can use the existing agent</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Delegation event</strong><small>GPT-Live asks the application for backend work</small></div></li><li><span class="step-num">2</span><div><strong>Application context</strong><small>Python collects transcripts and history</small></div></li><li><span class="step-num">3</span><div><strong>Python travel agent</strong><small>Run the same agent with voice mode</small></div></li><li><span class="step-num">4</span><div><strong>Commentary</strong><small>Return the approved facts to the Live session</small></div></li></ol><div class="callout co-note">The delegation event carries its ID and timing offset. Python maintains the transcript and history, runs the agent, and returns the approved facts. The browser does not relay tool requests.</div><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://developers.openai.com/api/docs/guides/live-delegation" target="_blank" rel="noopener">OpenAI: GPT-Live delegation and tools</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-30" data-part="4" data-title="Returning a delegated answer" aria-label="Slide 30: Returning a delegated answer">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">30</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Returning a delegated answer</h1><p class="stage-kicker">Match the result to the delegation that requested it</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual code · travel-planner/backend/app/shared/live_tasks.py</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>            if not question:
+                answer = &#x27;I could not capture the question. Please ask the user to repeat it.&#x27;
+            else:
+                answer = await asyncio.wait_for(
+                    asyncio.to_thread(guarded_voice_reply, question, list(self.history)), 90)
+                if self.closed or generation != self.generation:
+                    return
+                self.history = (self.history + [ChatMessage(role=&#x27;user&#x27;, content=question),
+                    ChatMessage(role=&#x27;assistant&#x27;, content=answer)])[-10:]
+        except PolicyBlocked:</code></pre></div><p>Python calls the existing agent and validates the result. It sends session.commentary.append with the matching delegation ID. The browser never calls the agent API in Live mode.</p></div></div></div></div></section>
+<section class="slide" id="slide-31" data-part="4" data-title="The policy boundary" aria-label="Slide 31: The policy boundary">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">31</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">The policy boundary</h1><p class="stage-kicker">Native Live audio and delegated answers follow different paths</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th>Customer Support local</th><th>Travel Planner Live</th></tr></thead><tbody><tr><td>Standalone support agent, validated API inputs, no account access or tools.</td><td>Existing travel agent and tools, with existing input and output guardrails.</td></tr><tr><td>Python sends answer text to local Qwen for speech.</td><td>Python sends approved facts to OpenAI Live for speech.</td></tr></tbody></table></div><div class="callout co-note">Native Live speech is not buffered through the travel text agent output validator before playback. Delegated agent results are validated before commentary.</div></div></div></div></div></section>
+<section class="slide" id="slide-32" data-part="4" data-title="Ending the Live session" aria-label="Slide 32: Ending the Live session">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">32</div><div><div class="part-label">04 · GPT-Live and WebRTC</div><h1 class="stage-title">Ending the Live session</h1><p class="stage-kicker">Closing the UI should also release its resources</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Request closure</strong><small>Send session.close while connected</small></div></li><li><span class="step-num">2</span><div><strong>Observe closure</strong><small>Wait for session.closed or a timeout</small></div></li><li><span class="step-num">3</span><div><strong>Clean up</strong><small>Close the peer/data channel, stop tracks, and abort work</small></div></li></ol><p>The app also handles connection errors and leaving the panel. A stopped conversation should not leave the microphone running.</p><details class="notes"><summary>Sources and teaching note</summary><p></p><p><a href="https://developers.openai.com/api/docs/guides/live-conversations" target="_blank" rel="noopener">OpenAI: Managing GPT-Live sessions</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-33" data-part="5" data-title="Local and Live side by side" aria-label="Slide 33: Local and Live side by side">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">33</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">Local and Live side by side</h1><p class="stage-kicker">Compare the actual workload, not only model names</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Question</th><th scope="col">Assistant Voice Local</th><th scope="col">Assistant Voice OpenAI Live</th></tr></thead><tbody><tr><td>Speech execution</td><td>Parakeet and Qwen run on this Mac.</td><td>OpenAI runs the live voice model.</td></tr><tr><td>Backend intelligence</td><td>Standalone LangChain support agent.</td><td>Existing travel agent when Live delegates.</td></tr><tr><td>Network</td><td>Speech local; configured LLM can be cloud.</td><td>Live audio and backend requests need network access.</td></tr><tr><td>Turn handling</td><td>Energy threshold and paused mic during playback.</td><td>Native live turn handling and conversational interaction.</td></tr><tr><td>Cost</td><td>Local compute plus existing LLM usage.</td><td>Live voice usage plus backend LLM usage.</td></tr></tbody></table></div></div></div></div></div></section>
+<section class="slide" id="slide-34" data-part="5" data-title="Where the time goes" aria-label="Slide 34: Where the time goes">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">34</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">Where the time goes</h1><p class="stage-kicker">A short pause is only one part of response delay</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow "><li><span class="step-num">1</span><div><strong>Pause</strong><small>Decide that the turn ended</small></div></li><li><span class="step-num">2</span><div><strong>STT</strong><small>Recognize the question</small></div></li><li><span class="step-num">3</span><div><strong>Agent</strong><small>Reason and use tools</small></div></li><li><span class="step-num">4</span><div><strong>First audio</strong><small>Generate and schedule speech</small></div></li></ol><p>Streaming reduces the wait for a completed audio file. It cannot remove the time spent recognizing speech, waiting for a backend answer, or using tools.</p><div class="callout co-note">Measure from the end of the user’s speech to the first useful audible answer. Count any acknowledgment separately from a completed task answer.</div></div></div></div></div></section>
+<section class="slide" id="slide-35" data-part="5" data-title="Measurements from this Mac" aria-label="Slide 35: Measurements from this Mac">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">35</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">Measurements from this Mac</h1><p class="stage-kicker">Illustrative runs, not a controlled model comparison</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="table-wrap"><table class="comp-table"><thead><tr><th scope="col">Observed stage</th><th scope="col">Illustrative measurement</th></tr></thead><tbody><tr><td>Final local STT in one warm browser greeting</td><td>About 0.06 seconds</td></tr><tr><td>Existing agent in that greeting</td><td>About 3.75 seconds</td></tr><tr><td>First streamed Qwen chunk in a separate warm request</td><td>About 1.14 seconds</td></tr><tr><td>OpenAI Live end-to-end comparison</td><td>Not measured in this deck</td></tr></tbody></table></div><div class="callout co-note">The samples used different requests and timings. Do not add them into a promised total or treat them as a benchmark against Live. Cold model startup was substantially slower.</div></div></div></div></div></section>
+<section class="slide" id="slide-36" data-part="5" data-title="Classroom walkthrough" aria-label="Slide 36: Classroom walkthrough">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">36</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">Classroom walkthrough</h1><p class="stage-kicker">Follow one local turn, then compare the live connection</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Local</strong><small>Say a greeting and watch the transcript</small></div></li><li><span class="step-num">2</span><div><strong>Code</strong><small>Trace microphone, STT, agent, and PCM playback</small></div></li><li><span class="step-num">3</span><div><strong>Live</strong><small>Identify media tracks and caption events</small></div></li><li><span class="step-num">4</span><div><strong>Travel question</strong><small>Observe delegation to the existing backend</small></div></li></ol><p>Use the same short question when comparing response time. Stop each session after the demo. Do not display environment files or API keys.</p></div></div></div></div></section>
+<section class="slide" id="slide-37" data-part="5" data-title="Questions to explain back" aria-label="Slide 37: Questions to explain back">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">37</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">Questions to explain back</h1><p class="stage-kicker">Check the mental model before adding more code</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><details class="reveal"><summary>Does a local speech model make the whole agent offline?</summary><p>No. This project still calls the configured language-model provider after local transcription.</p></details><details class="reveal"><summary>Do captions travel on the audio track?</summary><p>No. Live audio uses media tracks. The data channel carries JSON transcript and session events.</p></details><details class="reveal"><summary>Does Live replace the existing travel tools?</summary><p>No. Python handles client-delegation events and calls the existing agent and tools.</p></details><details class="reveal"><summary>Does a two-second pause mean a two-second answer?</summary><p>No. Turn detection, agent work, tool calls, and first-audio generation all contribute to the wait.</p></details></div></div></div></div></section>
+<section class="slide" id="slide-38" data-part="5" data-title="References and code entry points" aria-label="Slide 38: References and code entry points">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">38</div><div><div class="part-label">05 · Comparison and classroom demo</div><h1 class="stage-title">References and code entry points</h1><p class="stage-kicker">Keep model and API details tied to the current project</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="reference-list"><p><a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS model family</a></p><p><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">NVIDIA Parakeet v3 model card</a></p><p><a href="https://github.com/openai/whisper" target="_blank" rel="noopener">OpenAI Whisper models</a></p><p><a href="https://github.com/Neywa-Labs/mlx-audio" target="_blank" rel="noopener">MLX Audio and supported speech models</a></p><p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc?api=live" target="_blank" rel="noopener">OpenAI: WebRTC for GPT-Live</a></p><p><a href="https://developers.openai.com/api/docs/guides/live-delegation" target="_blank" rel="noopener">OpenAI: GPT-Live delegation and tools</a></p><p><a href="https://developers.openai.com/api/docs/guides/live-conversations" target="_blank" rel="noopener">OpenAI: Managing GPT-Live sessions</a></p><p><a href="https://developers.openai.com/api/reference/resources/live/methods/create" target="_blank" rel="noopener">OpenAI: Create a Live session</a></p></div><p>Local: <code class="inl">customer-support/frontend/src/voice.js</code> and the Python support routes.</p><p>Live: <code class="inl">live.js</code>, <code class="inl">live-connection.js</code>, <code class="inl">live-events.js</code>, and <code class="inl">backend/app/shared/live.py</code> plus its Python sideband and task handler.</p><p>The attached Speech Interfaces &amp; TTS deck supplies the classroom topic outline. This walkthrough follows the implemented Travel Planner app.</p></div></div></div></div></section>
+</main><footer class="foot">Generative &amp; Agentic AI Development · Boston Institute of Analytics</footer><script>
+const slides=[...document.querySelectorAll('.slide')], menu=document.getElementById('dropMenu'),drop=document.getElementById('chDrop'),toggle=document.getElementById('chDropBtn');let cur=0;
+const parts={"0": "Lesson overview", "1": "01 \u00b7 Text to speech", "2": "02 \u00b7 Speech to text", "3": "03 \u00b7 Local voice app", "4": "04 \u00b7 GPT-Live and WebRTC", "5": "05 \u00b7 Comparison and classroom demo"};
+let lastPart=null;
+slides.forEach((s,i)=>{if(s.dataset.part!==lastPart){const label=document.createElement('div');label.className='part';label.textContent=parts[s.dataset.part];menu.append(label);lastPart=s.dataset.part;}const a=document.createElement('a');a.href='#slide-'+(i+1);a.innerHTML='<span class="dn">'+String(i+1).padStart(2,'0')+'</span><span class="dt"></span>';a.querySelector('.dt').textContent=s.dataset.title;a.dataset.index=i;a.onclick=e=>{e.preventDefault();go(i)};menu.append(a)});
+function go(i){if(i<0||i>=slides.length)return;slides[cur].classList.remove('active');slides[cur].setAttribute('aria-hidden','true');cur=i;slides[cur].classList.add('active');slides[cur].setAttribute('aria-hidden','false');menu.querySelectorAll('a').forEach(a=>{const active=Number(a.dataset.index)===i;a.classList.toggle('cur',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('btnPrev').disabled=i===0;document.getElementById('btnNext').disabled=i===slides.length-1;document.getElementById('railFill').style.width=((i+1)/slides.length*100)+'%';document.getElementById('slideCount').textContent=(i+1)+' / '+slides.length;drop.classList.remove('open');toggle.setAttribute('aria-expanded','false');history.replaceState(null,'','#slide-'+(i+1));document.title=slides[i].dataset.title+' · Speech interfaces teaching deck';window.scrollTo(0,0);}
+document.getElementById('btnPrev').onclick=()=>go(cur-1);document.getElementById('btnNext').onclick=()=>go(cur+1);document.getElementById('printDeck').onclick=()=>window.print();toggle.onclick=e=>{e.stopPropagation();drop.classList.toggle('open');toggle.setAttribute('aria-expanded',String(drop.classList.contains('open')))};document.addEventListener('click',e=>{if(!drop.contains(e.target)){drop.classList.remove('open');toggle.setAttribute('aria-expanded','false')}});
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){drop.classList.remove('open');toggle.setAttribute('aria-expanded','false');return;}if(['BUTTON','A','SUMMARY'].includes(e.target.tagName)&&e.key===' ')return;if(['ArrowRight','ArrowLeft',' ','Home','End'].includes(e.key)){e.preventDefault();go(e.key==='Home'?0:e.key==='End'?slides.length-1:cur+(e.key==='ArrowLeft'?-1:1))}});
+slides.forEach(s=>s.setAttribute('aria-hidden',s.classList.contains('active')?'false':'true'));const initial=Number(location.hash.replace('#slide-',''))-1;go(Number.isInteger(initial)&&initial>=0&&initial<slides.length?initial:0);
+window.addEventListener('load',()=>window.scrollTo(0,0));
+</script></body></html>
