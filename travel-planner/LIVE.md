@@ -51,3 +51,16 @@ A real API session test is separate from deterministic regression tests and
 uses paid OpenAI usage. No AWS deployment is required or triggered.
 
 [OpenAI sideband documentation](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live)
+
+## Verified teaching checks
+
+The isolated OpenAI-only branch passes 74 backend tests, nine browser tests,
+frontend lint, and the production build. A real WebRTC greeting produced speech
+and confirmed session closure while the browser made zero chat requests.
+Unit tests separately exercise replay, corrections, policy checks, timeouts,
+and disconnect/shutdown cleanup. Native audio testing is additional evidence,
+not a replacement for those deterministic checks.
+
+Canceling a delegated task discards its late result. Python cannot forcibly
+stop a synchronous tool call already running in a worker thread. The existing
+travel lookup tools do not perform bookings or account writes.
