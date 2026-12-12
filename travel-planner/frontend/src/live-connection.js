@@ -74,8 +74,11 @@ export function createLiveConnection(onEvent, onError) {
   async function connect() {
     try {
       startupTimer = setTimeout(() => fail('OpenAI Live took too long to connect. Please try again.'), 30000);
+      // navigator is built into the browser. We do not import or install it.
+      // mediaDevices.getUserMedia asks permission and opens a live microphone stream.
       microphone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (stopped || closing) { microphone.getTracks().forEach(track => track.stop()); return; }
+      // Attach the microphone audio to WebRTC so it can stream to OpenAI.
       microphone.getAudioTracks().forEach(track => peer.addTrack(track, microphone));
       await peer.setLocalDescription(await peer.createOffer());
       if (peer.iceGatheringState !== 'complete') {
