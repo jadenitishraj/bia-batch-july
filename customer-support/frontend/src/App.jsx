@@ -30,7 +30,7 @@ export default function App() {
     try {
       // 1. The voice package makes the WAV; the local speech SDK transcribes it.
       const file = new File([utils.encodeWAV(samples)], 'recording.wav', { type: 'audio/wav' });
-      const { text } = await speech.audio.transcriptions.create({ model: STT, file }, { signal: request.signal });
+      const { text } = await speech.audio.transcriptions.create({ model: STT, file, response_format: 'json' }, { signal: request.signal });
       // 2. Our Python backend receives text and returns the agent's text answer.
       const response = await fetch('/api/chat', { method: 'POST', signal: request.signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, history: messages }) });

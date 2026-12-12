@@ -1,17 +1,21 @@
-# Customer Support: one voice request
+# Customer Support: four application files
 
-A small React page and one Python backend file teach the whole flow:
+**Speak → local transcription → text agent → local speech → listen again.**
 
-**Record voice → Python → Parakeet → LangChain agent → Qwen → play the answer.**
+Start with these four files:
 
-## Read two files first
+| File | What students learn |
+|---|---|
+| `frontend/src/App.jsx` | Use voice packages, send text, and play the answer |
+| `frontend/src/main.jsx` | Start React |
+| `frontend/src/voice.css` | Style the page |
+| `backend/main.py` | One LangChain agent and one text API |
 
-- `frontend/src/App.jsx`: record, send one request, display the transcript, play audio.
-- `backend/main.py`: one agent and one `/api/voice` endpoint, with three numbered steps.
-
-The remaining microphone files collect samples and encode a WAV. There is no
-separate frontend agent coordinator, API wrapper, or streaming audio player.
-There are no Travel Planner imports, tools, or deployment dependencies.
+There is no handwritten microphone recorder, WAV encoder, audio worker, or PCM
+player. `@ricky0123/vad-react` captures speech, detects the pause, and encodes WAV.
+The OpenAI JavaScript SDK calls **local MLX**, not OpenAI's cloud speech service.
+The browser sends only text/history to Python. LangChain uses the backend's private
+LLM key and returns a short text answer. The SDK asks local Qwen to speak it.
 
 ## Setup
 
@@ -24,11 +28,12 @@ cp .env.example .env
 npm --prefix frontend ci
 ```
 
-Put your authorized OpenAI key in `.env`. It stays in Python. The LangChain
-support agent uses that configured LLM provider and can incur API charges.
-Parakeet and Qwen inference run locally, without cloud speech-provider keys.
+Put the authorized OpenAI key in `.env` for the LangChain agent. Keep it out of
+React and Git. The frontend SDK uses a dummy `local` key only with the local
+speech server. npm installs the voice package's browser assets automatically.
+Package/config files and the small asset-copy setup script are setup, not lesson logic.
 
-In `local-speech`, install and download the models:
+Install the speech runtime in `local-speech`:
 
 ```sh
 uv venv --python 3.12 .venv
@@ -37,44 +42,31 @@ uv pip install --python .venv/bin/python -r requirements.txt
 sh start.sh
 ```
 
-Weights total roughly 4.5 GB and stay in the Hugging Face cache outside Git.
-Existing cached models are reused. Keep only one speech server on port 8765.
-Run `.venv/bin/python check_models.py` in that folder to warm and check both models.
+Parakeet and Qwen weights remain in the Hugging Face cache outside Git. Existing
+cached weights are reused. Keep one MLX server on port 8765. Run
+`.venv/bin/python check_models.py` from that folder to warm and check both models.
 
 ## Run
 
-Start Python from `backend`:
+From `backend`, run `.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8010`.
+From `frontend`, run `npm run dev`. Open **http://127.0.0.1:5177**.
+Click the orb, allow the microphone, speak, and pause. After the answer plays,
+listening resumes. Tap again to stop. Hiding or leaving the page also stops it.
 
-```sh
-.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8010
-```
+The speech package detects a roughly 600 ms pause using a small Silero VAD model.
+Parakeet recognizes the words; VAD only detects speech boundaries. The page keeps
+the last five exchanges as text context. Ask one question at a time. This small
+lesson buffers each WAV answer rather than implementing streamed PCM playback.
+It shows the transcript after local transcription and the agent answer completes.
 
-In another terminal, start React from `frontend` with `npm run dev`.
-Open **http://127.0.0.1:5177**, click the orb, and allow microphone access.
-Speak a short question and pause for about 600 milliseconds. Python returns
-both transcript text and a complete WAV answer. The page plays it and listens again.
-Tap the orb to stop. Hiding or leaving the page also stops capture and playback.
+The support agent has no real account database, order tools, or refund access.
+Its LLM provider can incur API charges; local speech inference uses laptop compute.
+No AWS deployment or Travel Planner dependency is required.
 
-## Deliberate simplifications
+See [API.md](API.md). Run backend unittest discovery and frontend lint, tests,
+and build scripts. The optional `VOICE_LIVE_AUDIO` test uses a synthetic WAV and
+real local speech models plus the configured LLM provider.
 
-This lesson buffers the answer audio instead of streaming PCM chunks. That makes
-the frontend much shorter, but playback waits for the complete audio response.
-The transcript appears when the request finishes; there are no partial previews.
-Ask one question at a time. The microphone pauses during playback. Silence
-recognition uses a basic audio-level threshold and a turn lasts at most 30 seconds.
-The last five completed exchanges provide agent context until page refresh.
-
-No customer account system, real policies, order lookup, or refund tools are
-connected. The agent gives general guidance without claiming account actions.
-See [API.md](API.md) for the single endpoint contract.
-
-## Checks
-
-Run backend unittest discovery from `backend` and the frontend npm lint, test,
-and build scripts. The optional browser test uses `VOICE_LIVE_AUDIO` pointing
-to a synthetic spoken WAV and calls the real running models and LLM provider.
-No AWS deployment is involved.
-
-Models: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
-(CC BY 4.0 weights), [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)
-(Apache 2.0), and [MLX Audio](https://github.com/Neywa-Labs/mlx-audio).
+[React voice package](https://docs.vad.ricky0123.com/user-guide/react/),
+[Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0),
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0).

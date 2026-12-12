@@ -1,24 +1,25 @@
-# One voice API
+# Text agent API
 
-`POST /api/voice` accepts multipart form data:
-
-- `file`: a WAV recording, at most 6 MB.
-- `history`: optional JSON text containing up to five completed user/assistant exchanges.
-
-Python runs all three steps: local Parakeet transcription, the LangChain support
-agent, and local Qwen speech generation. The browser never chooses model IDs.
-
-Success is JSON:
+`POST /api/chat` accepts JSON:
 
 ```json
-{"question":"recognized words","answer":"short support reply","audio":"base64 WAV bytes"}
+{"message":"My package arrived damaged","history":[]}
 ```
 
-React displays the text and plays `audio` using the browser's Audio object.
-The complete WAV is buffered for simplicity; this endpoint does not stream PCM.
+Python runs its LangChain support agent and returns `{"answer":"short reply"}`.
+Messages are nonempty text up to 4,000 characters. Optional history accepts at
+most ten user/assistant messages. System roles are rejected. Invalid input returns
+422, unexpected browser origins 403, and provider/configuration failures a safe503.
+Private keys and raw provider errors are never returned.
 
-Input errors return 422, oversized WAV 413, unexpected browser origin 403,
-and model/provider failures 503. Errors do not expose private keys or provider bodies.
-History must alternate user and assistant messages; no system messages are accepted.
-The transcript and history go to the configured LLM provider. Speech inference
-runs on the local MLX server. Only the backend reads the private API key.
+## Local speech calls
+
+The React voice package handles recording and pause detection. The browser's
+OpenAI SDK calls MLX Audio through Vite's `/speech` proxy:
+
+- `/speech/v1/audio/transcriptions`: WAV, Parakeet model, `response_format=json`.
+- `/speech/v1/audio/speech`: answer text, Qwen model, and WAV output.
+
+The SDK uses a dummy `local` key for this loopback server, never the backend's
+real OpenAI key. Only the text/history goes to the backend LLM provider.
+The four application files and three numbered frontend steps show this flow.
