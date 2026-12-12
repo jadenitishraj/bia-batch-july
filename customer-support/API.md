@@ -1,25 +1,24 @@
-# Customer Support API
+# One voice API
 
-The React page calls this Python backend through Vite's `/api` proxy.
-The backend binds to loopback. Browser origins are limited to the local Vite page.
-This is a classroom demo with no customer account database or real order tools.
+`POST /api/voice` accepts multipart form data:
 
-| Endpoint | Request | Successful response |
-|---|---|---|
-| GET `/api/health` | None | Server status and whether the private agent key is configured |
-| POST `/api/transcribe` | Multipart `file`: mono WAV, at most 6 MB | `{"text":"recognized words"}` |
-| POST `/api/chat` | JSON `message`, optional `history` | `{"answer":"short support reply"}` |
-| POST `/api/speech` | JSON `text` | Streamed 24 kHz mono signed 16-bit PCM |
+- `file`: a WAV recording, at most 6 MB.
+- `history`: optional JSON text containing up to five completed user/assistant exchanges.
 
-`message`, history content, and speech `text` must be nonempty strings, at most
-4,000 characters each. History is at most ten messages in complete alternating
-user/assistant pairs. No system role is accepted from the browser.
+Python runs all three steps: local Parakeet transcription, the LangChain support
+agent, and local Qwen speech generation. The browser never chooses model IDs.
 
-Errors: malformed input 422, oversized WAV 413, unexpected browser origin 403,
-and unavailable model/provider 503. Errors do not include credentials or raw
-provider responses. A failure after streamed audio begins ends the stream.
+Success is JSON:
 
-Python selects Parakeet and Qwen from `backend/settings.py`. It calls the MLX
-server on port 8765. `backend/agent.py` uses LangChain and the private OpenAI key.
-Only the transcript/history goes to the configured LLM provider; local audio
-inference does not require a cloud speech key. LLM usage can incur charges.
+```json
+{"question":"recognized words","answer":"short support reply","audio":"base64 WAV bytes"}
+```
+
+React displays the text and plays `audio` using the browser's Audio object.
+The complete WAV is buffered for simplicity; this endpoint does not stream PCM.
+
+Input errors return 422, oversized WAV 413, unexpected browser origin 403,
+and model/provider failures 503. Errors do not expose private keys or provider bodies.
+History must alternate user and assistant messages; no system messages are accepted.
+The transcript and history go to the configured LLM provider. Speech inference
+runs on the local MLX server. Only the backend reads the private API key.

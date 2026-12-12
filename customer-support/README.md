@@ -1,30 +1,21 @@
-# Customer Support Voice
+# Customer Support: one voice request
 
-A small teaching project: speak to a customer-support agent and hear its reply.
-The frontend is React. The backend is Python and LangChain. There are no Travel
-Planner imports, tools, or deployment dependencies.
+A small React page and one Python backend file teach the whole flow:
 
-## The flow
+**Record voice → Python → Parakeet → LangChain agent → Qwen → play the answer.**
 
-1. React records microphone samples and displays transcript previews.
-2. After about 600 milliseconds of silence, it sends the completed WAV to Python.
-3. Python asks local Parakeet for the transcript.
-4. Python runs the LangChain customer-support agent for a short answer.
-5. Python asks local Qwen TTS for speech and forwards its audio stream.
-6. React plays the answer, then listens again.
+## Read two files first
 
-There is one start/stop orb and no typing box. The microphone pauses while the
-answer plays. Stop also cancels pending work. Hiding or leaving the page stops it.
-The agent remembers the last five completed exchanges until refresh.
+- `frontend/src/App.jsx`: record, send one request, display the transcript, play audio.
+- `backend/main.py`: one agent and one `/api/voice` endpoint, with three numbered steps.
 
-This demo has no real customer account system, order lookup, or refund tools.
-The agent provides general guidance and asks clarifying questions. It should not
-invent company policies or claim to perform account actions.
+The remaining microphone files collect samples and encode a WAV. There is no
+separate frontend agent coordinator, API wrapper, or streaming audio player.
+There are no Travel Planner imports, tools, or deployment dependencies.
 
 ## Setup
 
-Use an Apple Silicon Mac, Python 3.12, Node.js, and `uv`.
-From the `customer-support` folder:
+Use an Apple Silicon Mac, Python 3.12, Node.js, and `uv`. From this folder:
 
 ```sh
 uv venv --python 3.12 backend/.venv
@@ -33,14 +24,11 @@ cp .env.example .env
 npm --prefix frontend ci
 ```
 
-Put your authorized OpenAI API key in `.env`. The backend reads it privately.
-Do not put keys in React code or commit `.env`. The model name is configurable.
-The LangChain agent calls that LLM provider, so it needs internet access and can
-incur provider charges. The local speech models do not require cloud speech keys.
+Put your authorized OpenAI key in `.env`. It stays in Python. The LangChain
+support agent uses that configured LLM provider and can incur API charges.
+Parakeet and Qwen inference run locally, without cloud speech-provider keys.
 
-## Local speech models
-
-In the `local-speech` folder:
+In `local-speech`, install and download the models:
 
 ```sh
 uv venv --python 3.12 .venv
@@ -49,79 +37,44 @@ uv pip install --python .venv/bin/python -r requirements.txt
 sh start.sh
 ```
 
-Parakeet STT and Qwen TTS share one MLX Audio server on port 8765. Model weights
-stay in the standard Hugging Face cache in your home folder, outside Git. If they
-are already downloaded, the setup reuses them. Downloads total roughly 4.5 GB.
-Keep only one speech server on this port. It binds to the local computer.
+Weights total roughly 4.5 GB and stay in the Hugging Face cache outside Git.
+Existing cached models are reused. Keep only one speech server on port 8765.
+Run `.venv/bin/python check_models.py` in that folder to warm and check both models.
 
-Run `.venv/bin/python check_models.py` in another terminal after starting the
-speech server to exercise both models and warm inference before class.
+## Run
 
-## Run the app
-
-Backend, from `customer-support/backend`:
+Start Python from `backend`:
 
 ```sh
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8010
 ```
 
-Frontend, from `customer-support/frontend`, in another terminal:
+In another terminal, start React from `frontend` with `npm run dev`.
+Open **http://127.0.0.1:5177**, click the orb, and allow microphone access.
+Speak a short question and pause for about 600 milliseconds. Python returns
+both transcript text and a complete WAV answer. The page plays it and listens again.
+Tap the orb to stop. Hiding or leaving the page also stops capture and playback.
 
-```sh
-npm run dev
-```
+## Deliberate simplifications
 
-Open **http://127.0.0.1:5177**. Click the orb and allow microphone access.
-The frontend only calls Python APIs on port 8010 through Vite. Python chooses
-and calls the speech models. The browser never receives the provider API key.
-Stop the terminals with Control-C when finished. Nothing runs on AWS.
+This lesson buffers the answer audio instead of streaming PCM chunks. That makes
+the frontend much shorter, but playback waits for the complete audio response.
+The transcript appears when the request finishes; there are no partial previews.
+Ask one question at a time. The microphone pauses during playback. Silence
+recognition uses a basic audio-level threshold and a turn lasts at most 30 seconds.
+The last five completed exchanges provide agent context until page refresh.
 
-## Files to read
-
-| File | Job |
-|---|---|
-| `frontend/src/App.jsx` | React state and the visible orb/transcript |
-| `frontend/src/voice.js` | Conversation steps and cancellation |
-| `frontend/src/voice-api.js` | Calls only our Python APIs |
-| `frontend/src/voice-recorder.js` | Microphone samples and silence detection |
-| `frontend/src/voice-capture.js` | AudioWorklet collects samples |
-| `frontend/src/voice-player.js` | Plays streamed PCM |
-| `backend/main.py` | The three Python API routes |
-| `backend/speech.py` | Python calls local Parakeet and Qwen |
-| `backend/agent.py` | One short LangChain support agent |
-| `backend/schemas.py` | Validates messages and history |
-
-See [API.md](API.md) for endpoint contracts.
+No customer account system, real policies, order lookup, or refund tools are
+connected. The agent gives general guidance without claiming account actions.
+See [API.md](API.md) for the single endpoint contract.
 
 ## Checks
 
-```sh
-cd backend
-.venv/bin/python -m unittest discover -s tests -v
-cd ../frontend
-npm run lint
-npm test
-npm run build
-```
+Run backend unittest discovery from `backend` and the frontend npm lint, test,
+and build scripts. The optional browser test uses `VOICE_LIVE_AUDIO` pointing
+to a synthetic spoken WAV and calls the real running models and LLM provider.
+No AWS deployment is involved.
 
-Normal tests use isolated synthetic audio and model replies. Live browser testing
-needs the three running servers and a synthetic spoken WAV, followed by silence.
-It sends the synthetic transcript to the configured LLM provider.
-
-```sh
-VOICE_LIVE_AUDIO=/absolute/path/to/greeting.wav npm test -- tests/live.spec.js
-```
-
-## Practical limits
-
-The first model request is slower than warm requests. Silence detection uses a
-simple audio-level threshold, so a quiet voice, noisy room, or mid-sentence pause
-can affect it. A turn is limited to 30 seconds. Text previews are periodic
-re-transcriptions, not native token streaming. Talking over playback is not
-supported; use Stop to interrupt. This is a local classroom app, not a public
-customer-account service.
-
-Models: [NVIDIA Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
-(CC BY 4.0 weights, attribution required),
-[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0), and
-[MLX Audio](https://github.com/Neywa-Labs/mlx-audio).
+Models: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+(CC BY 4.0 weights), [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)
+(Apache 2.0), and [MLX Audio](https://github.com/Neywa-Labs/mlx-audio).

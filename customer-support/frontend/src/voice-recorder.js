@@ -1,7 +1,7 @@
 import { encodeWav } from './speech-audio';
 
 // Local energy-based silence detection. About 600 ms of silence ends a turn.
-export async function startRecording(onComplete, onError, onPartial) {
+export async function startRecording(onComplete, onError) {
   const context = new AudioContext();
   let stream;
   try {
@@ -32,8 +32,6 @@ export async function startRecording(onComplete, onError, onPartial) {
   let speechMs = 0;
   let totalSamples = 0;
   let silenceMs = 0;
-  let lastPreview = performance.now();
-  let previewBusy = false;
   const minimumSpeechMs = 150; // Keep short replies such as "yes" or "no".
 
   function wav() {
@@ -70,12 +68,6 @@ export async function startRecording(onComplete, onError, onPartial) {
     if (energy > 0.02) { speechMs += duration; silenceMs = 0; }
     else silenceMs += duration;
     if (speechMs >= minimumSpeechMs && silenceMs >= 600) { stop(); return; }
-    if (onPartial && speechMs >= minimumSpeechMs && !previewBusy && performance.now() - lastPreview > 1500) {
-      lastPreview = performance.now();
-      previewBusy = true;
-      try { await onPartial(wav()); } catch { /* The final transcription can still succeed. */ }
-      finally { previewBusy = false; }
-    }
   };
   return { stop };
 }

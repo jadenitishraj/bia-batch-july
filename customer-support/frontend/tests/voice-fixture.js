@@ -4,6 +4,10 @@ export async function fakeMicrophone(page) {
     navigator.mediaDevices.getUserMedia = async () => ({
       getTracks: () => [{ stop() { window.voiceTracksStopped += 1; } }],
     });
+    window.Audio = class {
+      async play() { window.finishVoicePlayback = () => this.onended?.(); }
+      pause() {}
+    };
     window.AudioContext = class {
       sampleRate = 16000;
       destination = {};
