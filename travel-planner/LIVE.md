@@ -20,8 +20,10 @@ it does not make another HTTP request to our own server.
 
 ## Frontend
 
-`live.js` is the panel, `live-connection.js` connects microphone and speakers,
-and `live-events.js` displays captions. The browser never calls `/api/chat` for
+`live.js` is the panel. `live-connection.js` uses the official OpenAI
+`OpenAILiveWebRTC` helper for connection setup and typed events; the app supplies
+microphone input, speaker output, and the backend exchange callback.
+`live-events.js` displays captions. The browser never calls `/api/chat` for
 Live work. Python owns agent calls. Local models belong only to Customer Support.
 
 ## Run
@@ -53,3 +55,10 @@ listener releases its socket after five minutes or when the session ends.
 Native OpenAI audio is not buffered through the text agent's output validator.
 
 [OpenAI server connection documentation](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live)
+
+The browser helper is imported from `openai/live/webrtc` (OpenAI SDK 7.73.0).
+It owns WebRTC negotiation and event decoding. We keep only application wiring
+and the explicit provider-close command. No API key is supplied to the browser
+helper: the existing Python endpoint performs the authenticated session setup.
+
+[Official browser helper guide](https://github.com/openai/openai-node/blob/main/docs/webrtc.md)
