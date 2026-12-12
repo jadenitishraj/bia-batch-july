@@ -1,0 +1,9 @@
+.env*
+__pycache__
+**/__pycache__
+*.pyc
+.venv
+uploads
+rag_v2/.global_storage
+tests
+reports

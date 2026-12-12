@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-frontend
+spec:
+  # Change this number to show multiple frontend Pods in class.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: travel-planner-frontend
+  template:
+    metadata:
+      labels:
+        app: travel-planner-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: travel-planner-frontend:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-frontend
+spec:
+  selector:
+    app: travel-planner-frontend
+  ports:
+    - port: 80
+      targetPort: 80
