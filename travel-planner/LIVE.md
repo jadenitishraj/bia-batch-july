@@ -64,3 +64,7 @@ not a replacement for those deterministic checks.
 Canceling a delegated task discards its late result. Python cannot forcibly
 stop a synchronous tool call already running in a worker thread. The existing
 travel lookup tools do not perform bookings or account writes.
+
+A real flight request also completed: native delegation reached Python, Python
+returned commentary, OpenAI produced the spoken response, and session closure
+was confirmed. The browser made zero `/api/chat` requests throughout that test.
