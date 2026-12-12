@@ -1,6 +1,6 @@
 // These diagrams mirror the current Python functions; update them when those functions change.
 const diagrams = [
- {id:'overall', title:'The complete RAG journey', file:'pipeline.py · retriever.py · app/document_answers.py', intro:'Two separate flows: prepare evidence when a file is uploaded, then retrieve evidence when a question arrives.', code:`flowchart LR
+ {id:'overall', title:'The complete RAG journey', file:'pipeline.py · retriever.py · app/travel_planner_agent/document_answers.py', intro:'Two separate flows: prepare evidence when a file is uploaded, then retrieve evidence when a question arrives.', code:`flowchart LR
  A["Upload file"] --> B["Parse<br/>Read content"] --> C["Chunk<br/>Split text"]
  C --> V[("Vector DB")]
  C --> K[("BM25 corpus")]
@@ -45,7 +45,7 @@ const diagrams = [
  BS --> OUT
  class VS,GS,BS store
  class A,OUT endpoint`, note:'Branches show data flow. Actual writes run sequentially: vectors, graph extraction, storage persistence, then BM25 JSON. Graph extraction errors are logged and ingestion continues. Repeated uploads can duplicate chunks.'},
- {id:'multiagent', title:'Multi-agent travel planner', file:'app/graph.py · app/nodes.py · app/agents.py', intro:'Five agents, seven graph nodes. Only selected specialists run; the manager also handles synthesis and revision.', code:`flowchart LR
+ {id:'multiagent', title:'Multi-agent travel planner', file:'app/travel_planner_agent/graph.py · app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py', intro:'Five agents, seven graph nodes. Only selected specialists run; the manager also handles synthesis and revision.', code:`flowchart LR
  A["Travel request"] --> M["Manager<br/>Extract requirements<br/>Choose workers"]
  M -->|Selected| F["Flight agent"]
  M -->|Selected| H["Hotel agent"]
@@ -63,7 +63,7 @@ const diagrams = [
  DOC -->|Yes| RAG["Run RAG<br/>Append document answer"] --> UI["Show in planner"]
  DOC -->|No| UI
  class A,OUT,UI endpoint`, note:'Selected specialists run in parallel. If the manager returns no valid worker names, all three are selected. There is one critic/revision pass, not a repeated review loop. Document-only requests bypass this travel graph. Tools use sample travel data.'},
- {id:'manager', title:'Manager: coordinate and write', file:'app/nodes.py · app/agents.py', intro:'The same manager agent is reused in three graph nodes. It has no tools.', code:`flowchart LR
+ {id:'manager', title:'Manager: coordinate and write', file:'app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py', intro:'The same manager agent is reused in three graph nodes. It has no tools.', code:`flowchart LR
  Q["Request"] --> REQ["Extract requirements<br/>Origin, destination, days, travellers<br/>Budget, interests, rules, missing info"]
  REQ --> PICK["Choose specialist names"] --> VALID{"Any valid names?"}
  VALID -->|Yes| WORK["Run selected workers"]
@@ -75,27 +75,27 @@ const diagrams = [
  OK -->|Yes| FINAL["Return draft as final_plan"]
  OK -->|No| REV["Fix listed problems<br/>Return plan and WHAT CHANGED"] --> END["final_plan"]
  class Q,FINAL,END endpoint`, note:'Requirements and chosen_workers are saved in shared travel state. Missing worker reports are shown as not requested during synthesis. The manager does not search travel data itself.'},
- {id:'flights', title:'Flight specialist', file:'app/nodes.py · app/agents.py · app/registry.py', intro:'The flight node passes the manager’s requirements to the flight agent.', code:`flowchart LR
+ {id:'flights', title:'Flight specialist', file:'app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py · app/travel_planner_agent/registry.py', intro:'The flight node passes the manager’s requirements to the flight agent.', code:`flowchart LR
  REQ["Trip requirements"] --> A["Flight agent"]
  A <-->|Available tool| F["search_flights"]
  A <-->|Available tool| FX["convert_currency"]
  A --> REPORT["Top 3 options<br/>Recommendation<br/>Trade-offs and assumptions"] --> STATE["flight_report"] --> S["Manager synthesis"]
  class REQ,STATE endpoint`, note:'The agent decides which available tools to call. Tool availability does not mean every tool runs. Flights are sample data, not live airline inventory.'},
- {id:'hotels', title:'Hotel specialist', file:'app/nodes.py · app/agents.py · app/registry.py', intro:'The hotel node passes the requirements to the hotel agent, including the full-stay budget.', code:`flowchart LR
+ {id:'hotels', title:'Hotel specialist', file:'app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py · app/travel_planner_agent/registry.py', intro:'The hotel node passes the requirements to the hotel agent, including the full-stay budget.', code:`flowchart LR
  REQ["Trip requirements"] --> A["Hotel agent"]
  A <-->|Available tool| H["search_hotels"]
  A <-->|Available tool| FX["convert_currency"]
  A <-->|Available tool| T["get_travel_tips"]
  A --> REPORT["Top 3 options<br/>Nightly and full-stay cost<br/>Recommendation and trade-offs<br/>Assumptions"] --> STATE["hotel_report"] --> S["Manager synthesis"]
  class REQ,STATE endpoint`, note:'The agent is instructed to check the total stay cost. Tool calls are chosen by the agent; hotel options and prices come from sample data.'},
- {id:'activities', title:'Activity specialist', file:'app/nodes.py · app/agents.py · app/registry.py', intro:'The activity node asks the agent to plan the days from the manager’s requirements.', code:`flowchart LR
+ {id:'activities', title:'Activity specialist', file:'app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py · app/travel_planner_agent/registry.py', intro:'The activity node asks the agent to plan the days from the manager’s requirements.', code:`flowchart LR
  REQ["Trip requirements"] --> A["Activity agent"]
  A <-->|Available tool| ACT["search_activities"]
  A <-->|Available tool| FOOD["search_restaurants"]
  A <-->|Available tool| W["get_weather"]
  A --> REPORT["Day-by-day suggestions<br/>Morning, afternoon, evening and meals<br/>Weather note and assumptions"] --> STATE["activity_report"] --> S["Manager synthesis"]
  class REQ,STATE endpoint`, note:'The prompt asks for two or three activities plus one meal per day. This is an instruction to the model, not a hard-coded limit. Available tools use demo data.'},
- {id:'critic', title:'Critic: review, then hand back', file:'app/nodes.py · app/agents.py', intro:'The critic lists specific problems. The manager performs any required rewrite.', code:`flowchart LR
+ {id:'critic', title:'Critic: review, then hand back', file:'app/travel_planner_agent/nodes.py · app/travel_planner_agent/agents.py', intro:'The critic lists specific problems. The manager performs any required rewrite.', code:`flowchart LR
  D["Draft plan + requirements"] --> C["Critic agent<br/>No tools"] --> CHECK["Check budget<br/>Daily workload<br/>Traveller interests<br/>Honest assumptions"]
  CHECK --> RESULT{"Any problems?"}
  RESULT -->|No| OK["NO ISSUES FOUND"] --> KEEP["Revision node keeps draft"]

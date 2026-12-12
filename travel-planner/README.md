@@ -17,13 +17,19 @@ python3.11 -m venv .venv
 cp .env.example .env  # only if .env does not already exist
 ```
 
-Add `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) to the private `.env`.
-`GEMINI_MODEL` selects the Gemini model. If `HELICONE_API_KEY` is present, the
-shared model uses Helicone's Gemini proxy; otherwise it calls Google directly.
-There is no provider flag or per-agent model factory. Restart after changing keys.
-All five travel agents and the document answer code share this connection.
-The copied RAG indexing, embedding, reranking and image parsing pipeline still uses
-its original OpenAI integrations; changing those requires separate work and reindexing.
+Add `OPENAI_API_KEY` to the private `.env`. OpenAI is the default provider:
+
+```dotenv
+CHAT_PROVIDER=openai
+OPENAI_MODEL=gpt-6-luna
+```
+
+To use the retained Gemini connection, set `CHAT_PROVIDER=gemini` and provide
+`GOOGLE_API_KEY` (or `GEMINI_API_KEY`); `GEMINI_MODEL` selects that model.
+A Helicone key routes the selected provider through its proxy; without it,
+requests go directly to OpenAI or Google. All agents, the chatbot, and policy
+checks use this shared connection. Restart the backend after changing settings.
+The existing RAG pipeline continues using its separate OpenAI configuration.
 
 Start the backend:
 
@@ -46,12 +52,12 @@ Open http://localhost:5174. Vite proxies `/api` to port 8002.
 
 Three small pieces, without provider factories or per-agent gateway labels:
 
-1. **Helicone — `backend/app/models.py`.** One shared Gemini model connection.
-   If `HELICONE_API_KEY` exists, it uses Helicone's documented Gemini proxy;
-   otherwise it calls Gemini directly. This is configuration fallback when the
+1. **Helicone — `backend/app/shared/models.py`.** One shared model connection.
+   OpenAI uses the OpenAI proxy; selecting Gemini uses the Google proxy.
+   Without `HELICONE_API_KEY`, the selected provider is called directly. This is configuration fallback when the
    key is absent, not a retry after a failed request. All agents use `model=model`.
    Request/response bodies are omitted from Helicone storage.
-2. **LangSmith — `@traceable` above each step in `backend/app/nodes.py`.** Set `LANGSMITH_API_KEY`,
+2. **LangSmith — `@traceable` above each step in `backend/app/travel_planner_agent/nodes.py`.** Set `LANGSMITH_API_KEY`,
    `LANGSMITH_PROJECT` and `LANGSMITH_TRACING=true` in the private `.env`.
    Ordinary planning now produces nested graph/model/tool spans; there is no
    separate synthetic endpoint. Set `LANGSMITH_HIDE_INPUTS=false` and
@@ -75,27 +81,30 @@ Old `travel_planner_*` series remain historical data and are no longer emitted.
 
 Import `observability/grafana-dashboard.json` through Grafana’s dashboard import page for a combined view of API traffic, average latency, HTTP status, process CPU/RAM and Loki logs. It uses the existing `grafanacloud-prom` and `grafanacloud-logs` data sources. Counter increases are estimates; idle windows may have no latency observations.
 
-The Gemini proxy is Helicone's maintained provider integration, rather than the
-OpenAI-compatible AI Gateway. This avoids the custom response conversion needed by
-our Gemini model. No credentials are committed. Only fixed log messages, HTTP method,
-route templates, status and error types are logged; no prompts, arguments or results.
+OpenAI uses Helicone's OpenAI-compatible endpoint. The retained Gemini path uses
+its native Google integration. No credentials are committed. Only fixed log messages,
+HTTP methods, route templates, status and error types are logged; no prompts,
+arguments or results are written to the application logs.
 
-References: [Helicone Gemini integration](https://docs.helicone.ai/integrations/gemini/api/python),
+References: [OpenAI Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[Helicone OpenAI integration](https://docs.helicone.ai/getting-started/integration-method/openai-proxy),
+[Helicone Gemini integration](https://docs.helicone.ai/integrations/gemini/api/python),
 [LangSmith decorators](https://docs.langchain.com/langsmith/annotate-code),
 [OpenTelemetry FastAPI](https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/fastapi/fastapi.html),
 [OpenTelemetry process metrics](https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/system_metrics/system_metrics.html).
 
 ## Project files
 
-- `backend/app/data.py`: notebook's sample travel data
-- `backend/app/tools.py`: seven tools
-- `backend/app/registry.py`: tools allowed for each specialist
-- `backend/app/agents.py`: agent prompts and model
-- `backend/app/state.py`: shared graph state
-- `backend/app/nodes.py`: manager, specialists, synthesis, critic, revision
-- `backend/app/graph.py`: routing and compiled LangGraph
-- `backend/app/main.py`: health endpoint and streamed planning endpoint
-- `frontend/src/main.js`: chat, live progress and Markdown result rendering
+- `backend/app/shared/data.py`: notebook's sample travel data
+- `backend/app/shared/tools.py`: seven tools
+- `backend/app/travel_planner_agent/registry.py`: tools allowed for each specialist
+- `backend/app/travel_planner_agent/agents.py`: agent prompts and model
+- `backend/app/travel_planner_agent/state.py`: shared graph state
+- `backend/app/travel_planner_agent/nodes.py`: manager, specialists, synthesis, critic, revision
+- `backend/app/travel_planner_agent/graph.py`: routing and compiled LangGraph
+- `backend/app/main.py`: planner and chatbot APIs
+- `frontend/src/main.js`: original trip request and Markdown result rendering
+- `frontend/src/assistant.js`: conversational chat view
 - `frontend/src/style.css`: responsive interface
 
 ## Notes
@@ -116,8 +125,8 @@ Offline tests cover flight filters, selective and parallel worker routing, exact
 The **Upload documents** tab accepts PDF, TXT and Markdown files (up to 20 MB).
 The copied `backend/rag_v2/` folder is used without source edits. Its existing knowledge base was copied too, so it starts with the original stored documents. The copy is independent of `/Users/nitish/Documents/agents`.
 
-- `backend/app/documents.py` handles upload validation, file saving, ingestion and retrieval adapters.
-- `backend/app/document_answers.py` identifies document requests and writes answers grounded in retrieved excerpts.
+- `backend/app/shared/documents.py` handles upload validation, file saving, ingestion and retrieval adapters.
+- `backend/app/travel_planner_agent/document_answers.py` identifies document requests and writes answers grounded in retrieved excerpts.
 - Ordinary trip requests keep the original notebook workflow.
 - Document-only questions search the RAG knowledge base without generating an unrelated trip.
 - Mixed requests retain the trip answer and append a **From your documents** section.
@@ -144,7 +153,7 @@ The separate runner adapts the retriever's string output. The evaluator uses the
 
 The Upload documents tab streams an **Inside your upload** walkthrough: parsing/classification, selected parser and chunking settings, expandable actual chunks (full text, IDs and metadata), saving, persisted storage verification and completion. Chroma and BM25 counts verify this upload's chunk IDs. The graph count is labelled as the whole knowledge base and does not claim graph extraction succeeded for a particular file.
 
-This is implemented in `backend/app/upload_trace.py` by calling the original `configure_settings`, `parse_file`, `chunk_document` and `index_chunks` functions in the same order; no `rag_v2` source edits are needed. The standard JSON upload endpoint remains available, and `?trace=true` enables streamed progress. The walkthrough remains visible while switching tabs, until another upload or a page refresh.
+This is implemented in `backend/app/shared/upload_trace.py` by calling the original `configure_settings`, `parse_file`, `chunk_document` and `index_chunks` functions in the same order; no `rag_v2` source edits are needed. The standard JSON upload endpoint remains available, and `?trace=true` enables streamed progress. The walkthrough remains visible while switching tabs, until another upload or a page refresh.
 
 ## Fresh clone
 
@@ -171,7 +180,7 @@ validation outage returns HTTP 503, never an unvalidated answer. The original
 `/api/plan` NDJSON streaming endpoint is unchanged and is no longer used by the
 frontend; its API-level filtering is not provided by this new route.
 
-All guardrail code is in **`backend/app/guardrails.py`**: the shared `POLICY`,
+All guardrail code is in **`backend/app/shared/guardrails.py`**: the shared `POLICY`,
 policy helpers, input/output validators and policy checks. The synchronous API
 handler in `main.py` explicitly calls `validate_input()`, `create_plan()`, then
 `validate_output()` before returning the answer. Each validation function includes
@@ -188,7 +197,7 @@ those package checks. The package is required and installed by requirements.
 There is no optional fallback stack, Hub login or content telemetry. The red-team
 script remains outside the runtime module because it tests the running API.
 
-Model-based policy checks uses the existing shared Gemini connection: one structured
+Model-based policy checks uses the existing shared model connection: one structured
 call checks input safety and routing together; another checks the complete output.
 All five agents and document answers receive the shared policy. This adds latency
 and model usage; keyword checks run before any model call. Semantic verdicts and
@@ -213,3 +222,9 @@ mixed document/travel answers are additionally covered by offline HTTP tests.
 The copied teaching presentation is at `../presentations/guardrails_visual.html`;
 it is adapted for Travel Planner with the actual policy, guarded API, semantic
 checks, frontend block message, diagrams and eight-case drill.
+
+## Travel Assistant
+
+Choose **Travel Assistant** below Trip planner to have a conversation. One LangChain agent chooses from the existing travel tools and document search. It uses the shared model connection, input/output guardrails and observability; it does not run the planner graph.
+
+The browser keeps the last five successful exchanges as context. Refreshing the page or choosing **New chat** clears that conversation. Chats are not saved to a database. The API is `POST /api/chat`, defined in `backend/app/main.py`. Chat agent code lives in `backend/app/travel_planner_chatbot/`; the existing planner lives in `backend/app/travel_planner_agent/`. Shared model, tools, data, guardrails, logging and metrics live in `backend/app/shared/`.

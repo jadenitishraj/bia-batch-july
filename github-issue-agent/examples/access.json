@@ -1,0 +1,9 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 4,
+    "title": "I cannot log in to my course",
+    "body": "My password is rejected, and I cannot access the learning portal."
+  },
+  "repository": {"full_name": "classroom/demo"}
+}

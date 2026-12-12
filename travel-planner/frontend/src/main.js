@@ -31,7 +31,8 @@ document.querySelector('#app').innerHTML = `
  <a class="brand" href="/">${icon('compass')}<span>travel planner<span class="brand-dot">.</span></span></a>
  <button class="new-trip">${icon('plus')}<span>New trip</span><kbd>↗</kbd></button>
  <div class="sidebar-label">YOUR TRAVEL STUDIO</div>
- <div class="nav-active">${icon('compass')} Trip planner</div>
+ <button id="side-planner" class="sidebar-view nav-active" type="button" aria-pressed="true">${icon('compass')} Trip planner</button>
+ <button id="side-assistant" class="sidebar-view" type="button" aria-pressed="false">${icon('compass')} Travel Assistant</button>
  <div class="side-note"><span class="little-star">✳</span><h3>Good trips start<br>with a little curiosity.</h3><p>You bring the idea.<br>Your agent team handles the details.</p></div>
  <div class="sidebar-bottom"><span class="avatar">Y</span><div>Your personal travel studio<small>Powered by a team of AI agents</small></div></div>
 </aside>
