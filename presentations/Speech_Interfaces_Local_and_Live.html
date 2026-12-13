@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="A simple voice lesson in two halves: TTS and STT ideas, then package-based local speech and backend-owned OpenAI Live."><title>Speech interfaces · Local and Live Voice</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,800;9..144,900&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Inter+Tight:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"><style>
+:root{
+  --bg:#09090e;--ink:#f4f1ea;--ink-dim:#aba7b9;--ink-faint:#5f5a72;
+  --sky:#0ea5e9;--emerald:#10b981;--indigo:#6366f1;--violet:#8b5cf6;--amber:#f59e0b;--rose:#f43f5e;--teal:#2dd4bf;--cyan:#22d3ee;
+  --card-bg:rgba(255,255,255,.03);--card-border:rgba(255,255,255,.08);--panel:rgba(255,255,255,.02);--accent:#2dd4bf;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter Tight',sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;overflow-x:hidden;background-color:#08080c;
+  background-image:radial-gradient(circle at 12% 45%, rgba(45,212,191,.07), transparent 26%),radial-gradient(circle at 88% 28%, rgba(139,92,246,.07), transparent 26%);
+  background-attachment:fixed;
+}
+.container{max-width:1180px;margin:0 auto;padding:0 32px;position:relative;z-index:2}
+.display{font-family:'Fraunces',serif;font-weight:900;letter-spacing:-.04em;line-height:.95}
+.label{font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.18em;font-size:11px;color:var(--ink-dim)}
+
+/* sitenav */
+.sitenav{position:sticky;top:0;z-index:120;background:rgba(8,8,12,.93);backdrop-filter:blur(16px);border-bottom:1px solid var(--card-border)}
+.sitenav-inner{max-width:1180px;margin:0 auto;padding:12px 32px;display:flex;align-items:center;gap:18px}
+.brand{font-family:'Fraunces',serif;font-weight:800;font-size:16px;letter-spacing:-.02em;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand em{font-style:italic;font-weight:300;color:var(--teal)}
+.nav-spacer{flex:1}
+.nav-prevnext{display:flex;gap:8px}
+.nav-prevnext a,.nav-prevnext button,.home-link{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;padding:8px 12px;border:1px solid var(--card-border);border-radius:5px;color:var(--ink-dim);text-decoration:none;transition:all .18s;background:transparent;cursor:pointer}
+.nav-prevnext a:hover,.nav-prevnext button:hover,.home-link:hover{color:#fff;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.home-link{white-space:nowrap;flex:0 0 auto}
+.nav-prevnext .disabled{opacity:.3;pointer-events:none}
+.dropdown{position:relative}
+.dropbtn{font:600 12px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;padding:9px 14px;background:color-mix(in srgb,var(--accent) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);border-radius:6px;color:#c7f5ee;cursor:pointer;display:flex;align-items:center;gap:8px}
+.dropbtn .chev{transition:transform .2s}
+.dropdown.open .chev{transform:rotate(180deg)}
+.dropmenu{position:absolute;top:calc(100% + 8px);left:0;min-width:420px;max-height:70vh;overflow-y:auto;background:#0b0b12;border:1px solid color-mix(in srgb,var(--accent) 30%,var(--card-border));border-radius:10px;padding:8px;box-shadow:0 24px 70px rgba(0,0,0,.6);display:none;z-index:130}
+.dropdown.open .dropmenu{display:block;animation:fadeIn .2s ease}
+.dropmenu a{display:flex;gap:12px;align-items:baseline;padding:10px 12px;border-radius:7px;text-decoration:none;color:var(--ink-dim);transition:all .15s;cursor:pointer}
+.dropmenu a:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.dropmenu a.cur{background:color-mix(in srgb,var(--accent) 16%,transparent);color:#fff}
+.dropmenu a .dn{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12px;color:var(--teal);flex:0 0 26px}
+.dropmenu a .dt{font-size:14.5px;font-weight:400;line-height:1.3}
+.dropmenu .part{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);padding:12px 12px 6px}
+
+/* progress rail */
+.rail{height:2px;background:rgba(255,255,255,.05)}
+.rail-fill{height:100%;background:linear-gradient(90deg,var(--teal),var(--violet));width:0;transition:width .35s ease}
+
+/* hero */
+.hero{min-height:82vh;display:flex;flex-direction:column;justify-content:center;padding:70px 0 60px;position:relative}
+.hero .stage-num{font-family:'Fraunces',serif;font-style:italic;font-weight:300;font-size:14px;color:var(--ink-faint);margin-bottom:24px}
+.hero h1{font-size:clamp(40px,7.4vw,84px);margin-bottom:26px;background:linear-gradient(135deg,var(--teal),var(--sky),var(--violet));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+.hero h1 em{font-style:italic;font-weight:300;color:var(--ink);-webkit-text-fill-color:var(--ink)}
+.hero .sub{font-size:clamp(18px,2.2vw,22px);max-width:880px;color:var(--ink-dim);margin-bottom:44px;font-weight:300}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;max-width:1040px}
+.stat{border-left:2px solid var(--card-border);padding-left:16px}
+.stat .num{font-family:'Fraunces',serif;font-size:32px;font-weight:800;letter-spacing:-.03em}
+.stat .label{margin-top:4px}
+
+/* slide transitions */
+.slide{display:none}
+.slide.active{display:block;animation:fadeIn .35s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.stage{padding:60px 0 80px;border-top:1px solid var(--card-border)}
+.stage-header{display:grid;grid-template-columns:80px 1fr;gap:24px;margin-bottom:34px;align-items:start}
+.stage-num-big{font-family:'Fraunces',serif;font-style:italic;font-size:56px;line-height:1;color:var(--accent);font-weight:300}
+.stage-title{font-family:'Fraunces',serif;font-weight:800;font-size:clamp(28px,4vw,42px);letter-spacing:-.03em;line-height:1.08;margin-bottom:12px}
+.stage-kicker{font-size:17px;color:var(--ink-dim);font-weight:300;max-width:880px}
+
+/* prose */
+.body-wrap{display:grid;grid-template-columns:80px 1fr;gap:24px}
+.prose{max-width:940px}
+.prose h3{font-family:'Fraunces',serif;font-weight:800;font-size:24px;letter-spacing:-.02em;margin:34px 0 14px;color:var(--ink)}
+.prose h3:first-child{margin-top:0}
+.prose h4{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:28px 0 12px}
+.prose p{font-size:16.5px;color:var(--ink-dim);font-weight:300;line-height:1.72;margin-bottom:15px}
+.prose p strong{color:var(--ink);font-weight:600}
+.prose ul{list-style:none;margin:6px 0 18px}
+.prose li{font-size:16px;color:var(--ink-dim);font-weight:300;line-height:1.65;padding-left:22px;position:relative;margin-bottom:9px}
+.prose li::before{content:"→";position:absolute;left:0;color:var(--accent);font-weight:700}
+.prose li strong{color:var(--ink);font-weight:600}
+code.inl{font-family:'JetBrains Mono',monospace;font-size:13.5px;background:rgba(45,212,191,.13);border:1px solid rgba(45,212,191,.24);border-radius:4px;padding:2px 6px;color:#b8f0e8}
+
+/* callouts */
+.callout{border-radius:8px;padding:18px 20px;margin:22px 0;border:1px solid;backdrop-filter:blur(8px);font-size:15.5px;font-weight:300;line-height:1.65}
+.callout .co-tag{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px;display:block}
+.callout p{margin:0 0 8px;font-size:15.5px;color:var(--ink-dim)}
+.callout p:last-child{margin-bottom:0}
+.callout strong{color:var(--ink);font-weight:600}
+.co-note{background:rgba(14,165,233,.06);border-color:rgba(14,165,233,.28)}.co-note .co-tag{color:var(--sky)}
+.co-win{background:rgba(16,185,129,.06);border-color:rgba(16,185,129,.28)}.co-win .co-tag{color:var(--emerald)}
+.co-trap{background:rgba(244,63,94,.07);border-color:rgba(244,63,94,.3)}.co-trap .co-tag{color:var(--rose)}
+.co-cost{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.3)}.co-cost .co-tag{color:var(--amber)}
+
+/* pairs (comparison) */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0 12px}
+.pcard{background:rgba(13,13,20,.7);border:1px solid var(--card-border);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+.pcard.bad{border-top:3px solid var(--rose)}
+.pcard.good{border-top:3px solid var(--emerald)}
+.p-head{display:flex;align-items:center;gap:9px;padding:13px 16px 11px;border-bottom:1px solid var(--card-border)}
+.p-sig{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px 'JetBrains Mono',monospace;flex:0 0 auto}
+.pcard.bad .p-sig{background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.42);color:var(--rose)}
+.pcard.good .p-sig{background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.4);color:var(--emerald)}
+.p-lab{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
+.pcard.bad .p-lab{color:var(--rose)}
+.pcard.good .p-lab{color:var(--emerald)}
+.p-sub{font:400 12px 'Inter Tight',sans-serif;color:var(--ink-faint);margin-left:auto;text-align:right}
+.p-prompt{margin:0;padding:16px 18px;background:rgba(255,255,255,.012);overflow-x:auto}
+.p-prompt code{font-family:'JetBrains Mono',monospace;font-size:12.6px;line-height:1.72;color:#cfd3e0;white-space:pre-wrap}
+.p-why{padding:14px 18px;border-top:1px solid var(--card-border);font-size:13.8px;color:var(--ink-dim);font-weight:300;line-height:1.6}
+.p-why strong{color:var(--ink);font-weight:600}
+
+/* code cards & grids */
+.code-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:20px 0}
+.code-card{display:flex;align-items:center;gap:13px;background:rgba(13,13,20,.7);border:1px solid var(--card-border);border-left:3px solid var(--teal);border-radius:6px;padding:16px 18px;cursor:pointer;transition:all .18s}
+.code-card:hover{background:rgba(255,255,255,.05);transform:translateY(-2px);border-left-color:var(--emerald)}
+.code-card .cc-ico{font:700 14px 'JetBrains Mono',monospace;color:var(--teal);flex:0 0 auto}
+.code-card .cc-t{font-size:15px;color:var(--ink);font-weight:500;line-height:1.3}
+.code-card .cc-s{font:600 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-top:2px}
+.code-card .cc-go{margin-left:auto;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);flex:0 0 auto}
+.code-card:hover .cc-go{color:var(--emerald)}
+
+.vocab-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0 8px}
+.vocab{background:var(--card-bg);border:1px solid var(--card-border);border-left:3px solid var(--accent);border-radius:6px;padding:16px 18px}
+.vocab .vt{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13.5px;color:#b8f0e8;margin-bottom:6px}
+.vocab .vd{font-size:14.5px;color:var(--ink-dim);font-weight:300;line-height:1.55}
+
+/* codeblock */
+.codeblock{background:#0c0c13;border:1px solid var(--card-border);border-radius:8px;margin:20px 0;overflow:hidden}
+.cb-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--card-border);background:rgba(255,255,255,.02)}
+.cb-t{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.cb-lang{font:600 10px 'JetBrains Mono',monospace;color:var(--ink-faint);text-transform:uppercase}
+.cb-body{padding:16px 18px;margin:0;overflow-x:auto}
+.cb-body code{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.75;color:#d8deea;white-space:pre-wrap}
+.cb-body .kw{color:#c678dd;font-weight:600}
+.cb-body .fn{color:#61afef}
+.cb-body .str{color:#98c379}
+.cb-body .cm{color:#5c6370;font-style:italic}
+.cb-body .op{color:#56b6c2;font-weight:700}
+.cb-body .cls{color:#e5c07b}
+
+/* visual diagram box */
+.diagram-box{background:rgba(12,12,18,.8);border:1px solid var(--card-border);border-radius:10px;padding:24px;margin:22px 0;text-align:center}
+.diag-flow{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:16px 0}
+.diag-node{background:rgba(45,212,191,.1);border:1px solid rgba(45,212,191,.35);padding:10px 16px;border-radius:6px;font:600 13px 'JetBrains Mono',monospace;color:#c7f5ee}
+.diag-node.hl{background:rgba(139,92,246,.15);border-color:rgba(139,92,246,.45);color:#dcd6ff}
+.diag-arr{color:var(--accent);font-weight:700;font-size:18px}
+
+/* pager */
+.pager{display:flex;justify-content:space-between;gap:14px;margin-top:48px;padding-top:28px;border-top:1px solid var(--card-border)}
+.pager button{background:var(--card-bg);border:1px solid var(--card-border);border-radius:8px;padding:12px 18px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;text-align:left;transition:all .18s}
+.pager button:hover:not(:disabled){background:rgba(255,255,255,.06);border-color:var(--accent)}
+.pager button.rt{margin-left:auto;text-align:right}
+.pager button:disabled{opacity:.25;cursor:default}
+.pager .pg-l{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:3px}
+.pager .pg-t{font-size:14px;font-weight:500}
+
+/* quiz */
+.quiz{background:rgba(13,13,20,.6);border:1px solid var(--card-border);border-radius:10px;padding:22px 24px;margin:24px 0}
+.q-title{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:14px}
+.opts{display:grid;gap:9px}
+.opt{background:rgba(255,255,255,.025);border:1px solid var(--card-border);border-radius:6px;padding:12px 16px;font-size:14.5px;color:var(--ink-dim);cursor:pointer;text-align:left;transition:all .15s;font-family:inherit}
+.opt:hover:not(:disabled){background:rgba(255,255,255,.06);color:var(--ink)}
+.opt.correct{background:rgba(16,185,129,.14)!important;border-color:rgba(16,185,129,.5)!important;color:#6ee7b7!important}
+.opt.wrong{background:rgba(244,63,94,.14)!important;border-color:rgba(244,63,94,.5)!important;color:#fda4af!important}
+.opt:disabled{cursor:default}
+.explain{margin-top:14px;font-size:14px;color:var(--ink-dim);display:none;line-height:1.6;border-top:1px dashed var(--card-border);padding-top:10px}
+.explain.show{display:block;animation:fadeIn .2s ease}
+
+/* table */
+.comp-table{width:100%;border-collapse:collapse;margin:22px 0;font-size:14.5px}
+.comp-table th,.comp-table td{border:1px solid var(--card-border);padding:12px 16px;text-align:left}
+.comp-table th{background:rgba(255,255,255,.04);font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.comp-table tr:nth-child(even){background:rgba(255,255,255,.015)}
+
+.foot{text-align:center;padding:40px 0;color:var(--ink-faint);font-size:13px;border-top:1px solid var(--card-border);margin-top:40px}
+
+@media(max-width:820px){
+  .hero h1{font-size:38px}
+  .stage-header,.body-wrap{grid-template-columns:1fr;gap:12px}
+  .stage-num-big{font-size:36px}
+  .stats,.pair,.vocab-grid,.code-cards{grid-template-columns:1fr}
+  .container{padding:0 20px}
+  .sitenav-inner{padding:12px 20px}
+  .dropmenu{min-width:300px}
+}
+
+.prose{min-width:0;width:100%;overflow-x:auto}.compare{display:grid;grid-template-columns:1fr 1fr;gap:24px}.compare>div{min-width:0}pre{background:#101019;border:1px solid var(--card-border);padding:22px;border-radius:8px;overflow:auto;font:13px/1.65 'JetBrains Mono',monospace;white-space:pre;margin:12px 0 24px}h3{color:var(--teal)}.sources a,a{color:var(--teal)}.flow{font-size:24px;line-height:2;padding:24px 0;color:var(--teal)}.reveal{margin:18px 0;padding:18px;border-left:2px solid var(--teal)}summary{cursor:pointer;color:var(--ink);font-weight:600}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:4px}table{width:100%;border-collapse:collapse}td,th{padding:14px;text-align:left;border-bottom:1px solid var(--card-border);vertical-align:top}.foot{padding:24px;text-align:center;color:var(--ink-faint)}@media(max-width:760px){.compare{grid-template-columns:1fr}.dropmenu{min-width:0;width:min(85vw,420px)}.brand{display:none}.body-wrap,.stage-header{grid-template-columns:1fr}.stage-num-big{font-size:32px}.container{padding:0 20px}}@media print{.slide{display:block!important;break-before:page}.sitenav,.pager,.foot{display:none}body{background:white;color:black}.prose p,.prose li{color:#222}pre{white-space:pre-wrap;color:black;background:#eee}.stage{padding:20px 0}}
+
+.body-wrap{grid-template-columns:1fr}.body-wrap>div:first-child:empty{display:none}.prose{max-width:none}pre{font-size:14px;line-height:1.7}.compare h3{font-size:22px}.stage-kicker{font-weight:400}.prose p,.prose li{font-weight:400} .pager button:disabled{opacity:.3;cursor:default}
+
+.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+
+.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+
+.flowgraph{max-width:940px;margin:28px auto;text-align:center}.flowgraph>div,.workergrid>div{padding:16px;border:1px solid var(--card-border);border-radius:6px;background:var(--card-bg)}.flowgraph>span{display:block;padding:8px;color:var(--teal)}.workergrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.workergrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.table-wrap{overflow:auto}td,th{min-width:140px}.compare pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}pre{tab-size:4}.stage-kicker{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere} .sitenav-inner{flex-wrap:wrap} .stage-title{overflow-wrap:anywhere} .stage{min-height:80vh} .slide-count{font:12px monospace;color:var(--ink-dim)} @media(max-width:760px){.workergrid{grid-template-columns:1fr}.sitenav-inner{gap:8px}.nav-spacer{display:none}.nav-prevnext{margin-left:auto}}
+
+:root{--accent:#2dd4bf}
+body{font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif}
+.slide .stage{border-top:0;padding:48px 0 62px;min-height:calc(100vh - 64px)}
+.stage-header{margin-bottom:25px}.stage-num-big{font-size:48px}.stage-title{font-size:clamp(28px,3vw,40px)}
+.prose{max-width:none}.prose p{font-size:18px;line-height:1.58}.prose li{font-size:17px}.prose h3{font-size:23px}
+.prose p:last-child{margin-bottom:0}.prose a{color:#7dd3fc;text-underline-offset:4px}
+.stage-kicker{font-size:18px}.codeblock{margin:17px 0}.cb-body{padding:16px 19px}.cb-body code{font-size:15px;line-height:1.58;tab-size:4;overflow-wrap:anywhere;white-space:pre-wrap}.cb-t{font-size:10px;letter-spacing:.04em;text-transform:none}.cb-lang{font-size:10px}
+.comp-table{font-size:16px}.comp-table th{font-size:11px}.comp-table td{line-height:1.48}.comp-table th,.comp-table td{padding:11px 14px}.table-wrap{overflow-x:auto}.table-wrap table{min-width:580px}
+.callout{font-size:17px;line-height:1.5;padding:16px 19px}.callout strong{font-weight:600}
+.cover-title{font-size:clamp(40px,5vw,72px);line-height:1.04;margin:30px 0;color:var(--teal)}.cover-title em{color:var(--ink);font-weight:300}
+.number-flow{list-style:none!important;display:flex;flex-wrap:wrap;gap:22px;margin:24px 0!important;padding:0!important}
+.number-flow>li{display:flex;align-items:flex-start;flex:1 1 170px;min-width:0;gap:12px;padding:15px 8px 14px 0!important;position:relative;border-top:2px solid rgba(45,212,191,.45);margin:0!important}
+.number-flow>li:before{display:none!important}.number-flow>li:not(:last-child):after{content:'→';position:absolute;right:-17px;top:15px;color:var(--teal);font-size:20px}
+.number-flow strong{display:block;font-size:17px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}.number-flow small{display:block;font-size:15px;line-height:1.45;color:var(--ink-dim);margin-top:7px;overflow-wrap:anywhere}
+.step-num{font:700 16px 'JetBrains Mono',monospace;color:var(--teal);flex:0 0 24px;line-height:1.5}
+.number-flow.vertical{display:grid;grid-template-columns:1fr;gap:14px;border-left:2px solid rgba(45,212,191,.25);padding-left:22px!important}
+.number-flow.vertical>li{border:0;padding:2px 0!important;flex:none;min-width:0}.number-flow.vertical>li:not(:last-child):after{content:'↓';left:-31px;top:24px;right:auto;font-size:16px}.number-flow.vertical strong{font-size:17px}.number-flow.vertical small{margin-top:2px;font-size:15px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:20px 0}.lanes h3{margin-top:0}.lanes>div{min-width:0}.simple-col{min-width:0}.simple-col h3{margin-top:0}.pair{gap:28px}.pair .cb-body code{font-size:13.5px}
+.process-box{border:1px solid var(--card-border);padding:22px;margin:20px 0}.timeline{display:grid;gap:14px;margin:26px 0}.timeline-row{display:grid;grid-template-columns:135px repeat(4,1fr);gap:10px;align-items:stretch}.timeline-row span{font-size:15px;color:var(--teal);padding:14px 0}.timeline-row b{font-size:14px;line-height:1.4;font-weight:500;padding:14px;background:rgba(14,165,233,.09);border-bottom:2px solid var(--sky)}.timeline-row b.green{border-color:var(--emerald);background:rgba(16,185,129,.12)}.timeline-row b.muted{opacity:.5;border-color:var(--ink-faint)}
+.slots{display:grid;grid-template-columns:1fr 1fr 2fr;gap:18px;margin:26px 0}.slot,.waiting{padding:20px;border-top:3px solid var(--emerald);background:rgba(16,185,129,.06)}.waiting{border-color:var(--amber);background:rgba(245,158,11,.06)}.slots strong,.slots span{display:block}.slots span{margin-top:12px;color:var(--ink-dim)}
+.part-label{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--teal);margin:0 0 10px;text-transform:uppercase}.slide-count{font:500 11px 'JetBrains Mono',monospace;color:var(--ink-dim);white-space:nowrap}.dropmenu{min-width:440px}.dropmenu .part{color:var(--teal);font-size:11px}.dropmenu a .dt{font-size:14px}.nav-prevnext button:disabled{opacity:.3;cursor:default}
+.notes{margin-top:28px;border-top:1px solid var(--card-border);padding-top:12px;font-size:13px;color:var(--ink-dim)}.notes summary{cursor:pointer;font:500 12px 'JetBrains Mono',monospace}.notes p,.notes li{font-size:13px;margin:7px 0}.notes ul{padding-left:0}.notes a{overflow-wrap:anywhere}.reference-list{columns:2;column-gap:35px}.reference-list p{break-inside:avoid;font-size:16px}.nav-tool{font:600 11px 'JetBrains Mono',monospace;color:var(--ink-dim);background:transparent;border:1px solid var(--card-border);padding:8px 10px;border-radius:5px;cursor:pointer}.nav-tool:hover{color:var(--teal)}
+@media(max-width:820px){.container{padding:0 20px}.stage-header,.body-wrap{grid-template-columns:1fr}.stage-num-big{font-size:32px}.stage-header{gap:8px}.sitenav-inner{padding:10px 15px;gap:8px;flex-wrap:wrap}.brand{font-size:14px}.home-link{display:none}.slide-count{font-size:10px}.nav-prevnext button{padding:8px}.lanes,.pair{grid-template-columns:1fr}.timeline{overflow-x:auto}.timeline-row{min-width:760px}.slots{grid-template-columns:1fr}.dropmenu{min-width:min(440px,calc(100vw - 30px))}.reference-list{columns:1}.number-flow{gap:16px}.number-flow>li{flex-basis:100%}.number-flow>li:after{display:none}.cb-body code{font-size:13px}.cover-title{font-size:42px}}
+@media print{body{background:white!important;color:#111!important;background-image:none!important}.sitenav,.notes,.foot{display:none!important}.slide,.slide.active{display:block!important;animation:none!important;break-after:page}.slide .stage{min-height:0;padding:20px 0}.container{max-width:none;padding:0 20px}.prose p,.prose li,.stage-kicker,.number-flow small{color:#333!important}.stage-title,.cover-title,.number-flow strong,.comp-table td,.cb-body code{color:#111!important}.codeblock,.cb-head,.callout,.timeline-row b,.process-box{background:#f7f7f7!important;border-color:#ccc!important}.stage-num-big,.step-num{color:#087e70!important}.comp-table th{color:#087e70!important}.prose strong{color:#111!important}.number-flow{break-inside:avoid}.cb-body code{font-size:11px}.stage-title{font-size:27px}.prose p{font-size:14px}}
+</style></head><body><nav aria-label="Presentation" class="sitenav"><div class="sitenav-inner"><a class="brand" href="index.html">BIA <em>Teaching decks</em></a><a class="home-link" href="index.html">Home</a><div class="dropdown" id="chDrop"><button aria-expanded="false" aria-controls="dropMenu" class="dropbtn" id="chDropBtn">Chapters ▾</button><div class="dropmenu" id="dropMenu"></div></div><div class="nav-spacer"></div><span class="slide-count" id="slideCount"></span><button class="nav-tool" id="printDeck">Print</button><div class="nav-prevnext"><button id="btnPrev">← Prev</button><button id="btnNext">Next →</button></div></div><div class="rail"><div class="rail-fill" id="railFill"></div></div></nav><main>
+<section class="slide active" id="slide-1" data-part="1" data-title="Speech interfaces" aria-label="Slide 1: Speech interfaces">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">01</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Speech interfaces</h1><p class="stage-kicker">Understand the ideas first. Read the code later.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><h2 class="display cover-title">Speak to an agent.<br><em>Hear its answer.</em></h2><ol class="number-flow"><li><span class="step-num">1</span><div><strong>First half</strong><small>TTS, STT, models, and packages</small></div></li><li><span class="step-num">2</span><div><strong>Second half</strong><small>Local voice, then OpenAI Live</small></div></li></ol></div></div></div></div></section>
+<section class="slide" id="slide-2" data-part="1" data-title="Text to speech" aria-label="Slide 2: Text to speech">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">02</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Text to speech</h1><p class="stage-kicker">TTS means written words become spoken sound.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Text</strong><small>“Hello. How can I help?”</small></div></li><li><span class="step-num">2</span><div><strong>TTS model</strong><small>Makes the voice</small></div></li><li><span class="step-num">3</span><div><strong>Speaker</strong><small>Plays the sound</small></div></li></ol><p>The agent writes the answer. TTS gives that answer a voice.</p></div></div></div></div></section>
+<section class="slide" id="slide-3" data-part="1" data-title="A voice model" aria-label="Slide 3: A voice model">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">03</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">A voice model</h1><p class="stage-kicker">A downloaded model can make speech on your computer.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Text</strong><small>Words to say</small></div></li><li><span class="step-num">2</span><div><strong>Qwen3-TTS</strong><small>A trained speech model</small></div></li><li><span class="step-num">3</span><div><strong>Audio</strong><small>A playable answer</small></div></li></ol><div class="callout co-note">The model makes sound. The browser plays it. These are different jobs.</div></div></div></div></div></section>
+<section class="slide" id="slide-4" data-part="1" data-title="Speech to text" aria-label="Slide 4: Speech to text">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">04</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Speech to text</h1><p class="stage-kicker">STT means spoken sound becomes written words.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>You speak</strong><small>“I need some help.”</small></div></li><li><span class="step-num">2</span><div><strong>STT model</strong><small>Recognizes the words</small></div></li><li><span class="step-num">3</span><div><strong>Text</strong><small>I need some help.</small></div></li></ol><p>We give this text to our existing text-based agent.</p></div></div></div></div></section>
+<section class="slide" id="slide-5" data-part="1" data-title="When did the person stop?" aria-label="Slide 5: When did the person stop?">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">05</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">When did the person stop?</h1><p class="stage-kicker">VAD means voice activity detection.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Microphone sound</strong><small>Speech, silence, or noise</small></div></li><li><span class="step-num">2</span><div><strong>VAD</strong><small>Finds speech and its end</small></div></li><li><span class="step-num">3</span><div><strong>Speech segment</strong><small>Audio ready for STT</small></div></li></ol><div class="callout co-note"><strong>VAD finds speech. STT recognizes words.</strong> VAD does not write the transcript.</div></div></div></div></div></section>
+<section class="slide" id="slide-6" data-part="1" data-title="One spoken question" aria-label="Slide 6: One spoken question">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">06</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">One spoken question</h1><p class="stage-kicker">Each part has one clear job.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Listen</strong><small>VAD ends the recording</small></div></li><li><span class="step-num">2</span><div><strong>Read</strong><small>STT returns text</small></div></li><li><span class="step-num">3</span><div><strong>Think</strong><small>The agent writes an answer</small></div></li><li><span class="step-num">4</span><div><strong>Speak</strong><small>TTS returns audio</small></div></li></ol><p>This is the local speech pipeline. A pipeline is a series of steps.</p></div></div></div></div></section>
+<section class="slide" id="slide-7" data-part="1" data-title="Model, engine, and SDK" aria-label="Slide 7: Model, engine, and SDK">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">07</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Model, engine, and SDK</h1><p class="stage-kicker">These names describe different things.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Model</strong><small>The learned weights</small></div></li><li><span class="step-num">2</span><div><strong>Engine</strong><small>Runs the model</small></div></li><li><span class="step-num">3</span><div><strong>SDK</strong><small>Helps our app call the API</small></div></li></ol><div class="lanes"><div><h3>In this project</h3><p>Parakeet and Qwen are models. MLX Audio runs them on the Mac.</p></div><div><h3>In our code</h3><p>The OpenAI JavaScript SDK calls the local MLX Audio server.</p></div></div></div></div></div></div></section>
+<section class="slide" id="slide-8" data-part="1" data-title="Why Parakeet?" aria-label="Slide 8: Why Parakeet?">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">08</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Why Parakeet?</h1><p class="stage-kicker">A local speech-to-text model from NVIDIA.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Audio</strong><small>Your recorded question</small></div></li><li><span class="step-num">2</span><div><strong>Parakeet v3</strong><small>About 600 million parameters</small></div></li><li><span class="step-num">3</span><div><strong>Text</strong><small>Words for the agent</small></div></li></ol><p>This version supports English. It is one local STT choice; Whisper is another.</p><details class="notes"><summary>Teacher note</summary><p><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">NVIDIA Parakeet model card</a> describes the model and supported languages.</p></details></div></div></div></div></section>
+<section class="slide" id="slide-9" data-part="1" data-title="Why Qwen3-TTS?" aria-label="Slide 9: Why Qwen3-TTS?">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">09</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Why Qwen3-TTS?</h1><p class="stage-kicker">A local model for spoken answers.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Agent answer</strong><small>One or two short sentences</small></div></li><li><span class="step-num">2</span><div><strong>Qwen CustomVoice</strong><small>Uses a built-in voice</small></div></li><li><span class="step-num">3</span><div><strong>Audio</strong><small>The browser can play it</small></div></li></ol><p>We use the smaller 0.6B-named, 8-bit model. We choose the built-in Ryan voice.</p><details class="notes"><summary>Teacher note</summary><p>The model name says 0.6B. A model card may count extra components differently. A parameter count does not directly tell us total RAM use. <a href="https://github.com/QwenLM/Qwen3-TTS" target="_blank" rel="noopener">Qwen3-TTS source</a></p></details></div></div></div></div></section>
+<section class="slide" id="slide-10" data-part="1" data-title="Packages do the audio work" aria-label="Slide 10: Packages do the audio work">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">10</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Packages do the audio work</h1><p class="stage-kicker">We can use a package instead of writing every audio step.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>VAD React package</strong><small>Microphone and speech segments</small></div></li><li><span class="step-num">2</span><div><strong>OpenAI SDK</strong><small>Local STT and TTS requests</small></div></li><li><span class="step-num">3</span><div><strong>LangChain</strong><small>The Python agent</small></div></li></ol><p>The VAD package also provides a helper to make a WAV file. WAV is an audio file format.</p></div></div></div></div></section>
+<section class="slide" id="slide-11" data-part="1" data-title="Local voice and OpenAI Live" aria-label="Slide 11: Local voice and OpenAI Live">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">11</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Local voice and OpenAI Live</h1><p class="stage-kicker">Two ways to build a spoken interface.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="lanes"><div><h3>Local speech models</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Parakeet</strong><small>Speech to text</small></div></li><li><span class="step-num">2</span><div><strong>Our agent</strong><small>Text to answer</small></div></li><li><span class="step-num">3</span><div><strong>Qwen</strong><small>Answer to speech</small></div></li></ol></div><div><h3>OpenAI Live</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Browser</strong><small>Sends and receives audio</small></div></li><li><span class="step-num">2</span><div><strong>Live model</strong><small>Keeps the conversation going</small></div></li><li><span class="step-num">3</span><div><strong>Python backend</strong><small>Does delegated tool work</small></div></li></ol></div></div></div></div></div></div></section>
+<section class="slide" id="slide-12" data-part="1" data-title="Before we open the code" aria-label="Slide 12: Before we open the code">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">12</div><div><div class="part-label">Part 1 · Understand the ideas</div><h1 class="stage-title">Before we open the code</h1><p class="stage-kicker">Explain the difference between these jobs.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><details class="reveal"><summary>Does VAD understand the words?</summary><p>No. It finds speech and detects when a speech segment ends.</p></details><details class="reveal"><summary>Does the SDK make this a cloud speech request?</summary><p>No. The configured API address decides where the request goes. Our local SDK calls MLX Audio on this Mac.</p></details><details class="reveal"><summary>Is the whole local app offline?</summary><p>No. Speech is local, but the Python agent uses its configured language-model provider.</p></details></div></div></div></div></section>
+<section class="slide" id="slide-13" data-part="2" data-title="Four application files" aria-label="Slide 13: Four application files">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">13</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">Four application files</h1><p class="stage-kicker">The local Customer Support app is small.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>App.jsx</strong><small>Voice and screen</small></div></li><li><span class="step-num">2</span><div><strong>main.jsx</strong><small>Starts React</small></div></li><li><span class="step-num">3</span><div><strong>voice.css</strong><small>Styles the page</small></div></li><li><span class="step-num">4</span><div><strong>backend/main.py</strong><small>Text agent</small></div></li></ol><p>Setup files and tests are separate. The audio packages hide the low-level recording code.</p><div class="callout co-note">Customer Support is the local teaching app. Travel Planner contains the OpenAI Live example.</div></div></div></div></div></section>
+<section class="slide" id="slide-14" data-part="2" data-title="The SDK calls our Mac" aria-label="Slide 14: The SDK calls our Mac">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">14</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The SDK calls our Mac</h1><p class="stage-kicker">A familiar client can talk to a local server.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual App.jsx · local speech client</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const speech = new OpenAI({ baseURL: `${window.location.origin}/speech/v1`,
+  apiKey: &#x27;local&#x27;, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 90000 });</code></pre></div><ol class="number-flow"><li><span class="step-num">1</span><div><strong>React</strong><small>OpenAI JavaScript SDK</small></div></li><li><span class="step-num">2</span><div><strong>/speech/v1</strong><small>Vite forwards this URL</small></div></li><li><span class="step-num">3</span><div><strong>MLX Audio</strong><small>Runs on this Mac</small></div></li></ol><div class="callout co-note"><code class="inl">local</code> is a placeholder. It is not an OpenAI cloud API key. Real cloud keys stay in Python.</div></div></div></div></div></section>
+<section class="slide" id="slide-15" data-part="2" data-title="The package detects a pause" aria-label="Slide 15: The package detects a pause">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">15</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The package detects a pause</h1><p class="stage-kicker">The callback runs when speech ends.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">App.jsx · voice callback (asset setup omitted)</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const vad = useMicVAD({ model: &#x27;v5&#x27;, startOnLoad: false, redemptionMs: 600,
+  baseAssetPath: &#x27;/vad/&#x27;, onnxWASMBasePath: &#x27;/vad/&#x27;,
+  ortConfig: ort =&gt; { ort.env.wasm.wasmPaths = { mjs: wasmLoader, wasm: &#x27;/vad/ort-wasm-simd-threaded.wasm&#x27; }; },
+  onSpeechEnd: answer });</code></pre></div><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Start</strong><small>vad.start() listens</small></div></li><li><span class="step-num">2</span><div><strong>Speech ends</strong><small>The package calls answer(samples)</small></div></li><li><span class="step-num">3</span><div><strong>Pause listening</strong><small>vad.pause() during the reply</small></div></li></ol><p>Silero VAD is the small speech detector inside the package. Its model files are installed automatically.</p></div></div></div></div></section>
+<section class="slide" id="slide-16" data-part="2" data-title="The SDK transcribes the audio" aria-label="Slide 16: The SDK transcribes the audio">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">16</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The SDK transcribes the audio</h1><p class="stage-kicker">The VAD helper makes the WAV file.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual App.jsx · speech to text</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const file = new File([utils.encodeWAV(samples)], &#x27;recording.wav&#x27;, { type: &#x27;audio/wav&#x27; });
+const { text } = await speech.audio.transcriptions.create({ model: STT, file, response_format: &#x27;json&#x27; }, { signal: request.signal });</code></pre></div><ol class="number-flow"><li><span class="step-num">1</span><div><strong>samples</strong><small>Audio from the VAD callback</small></div></li><li><span class="step-num">2</span><div><strong>WAV file</strong><small>utils.encodeWAV(samples)</small></div></li><li><span class="step-num">3</span><div><strong>Parakeet</strong><small>Returns text</small></div></li></ol><p>Our app does not contain a handwritten WAV encoder or manual recorder.</p></div></div></div></div></section>
+<section class="slide" id="slide-17" data-part="2" data-title="Python receives only text" aria-label="Slide 17: Python receives only text">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">17</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">Python receives only text</h1><p class="stage-kicker">The existing text-agent pattern stays simple.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual App.jsx · send the question</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const response = await fetch(&#x27;/api/chat&#x27;, { method: &#x27;POST&#x27;, signal: request.signal,
+  headers: { &#x27;Content-Type&#x27;: &#x27;application/json&#x27; }, body: JSON.stringify({ message: text, history: messages }) });</code></pre></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual backend/main.py · agent answer</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>result = await agent.ainvoke({&#x27;messages&#x27;: messages}, config={&#x27;recursion_limit&#x27;: 5})
+answer = result[&#x27;messages&#x27;][-1].text.strip()
+if not answer:
+    raise ValueError(&#x27;Empty answer&#x27;)
+return {&#x27;answer&#x27;: answer}</code></pre></div><p>The request contains the message and recent history. This Customer Support agent has no company account tools connected.</p></div></div></div></div></section>
+<section class="slide" id="slide-18" data-part="2" data-title="The SDK makes the spoken answer" aria-label="Slide 18: The SDK makes the spoken answer">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">18</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The SDK makes the spoken answer</h1><p class="stage-kicker">The browser plays the returned WAV.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual App.jsx · text to speech</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const sound = await speech.audio.speech.create({ model: TTS, input: result.answer,
+  voice: &#x27;Ryan&#x27;, response_format: &#x27;wav&#x27;, lang_code: &#x27;English&#x27;, max_tokens: 512 }, { signal: request.signal });</code></pre></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual App.jsx · browser playback</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>const audio = new Audio(URL.createObjectURL(await sound.blob()));
+voice.current.audio = audio;</code></pre></div><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Text answer</strong><small>Python returns it</small></div></li><li><span class="step-num">2</span><div><strong>Qwen TTS</strong><small>Makes a complete WAV</small></div></li><li><span class="step-num">3</span><div><strong>Browser Audio</strong><small>Plays the answer</small></div></li></ol></div></div></div></div></section>
+<section class="slide" id="slide-19" data-part="2" data-title="One local conversation loop" aria-label="Slide 19: One local conversation loop">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">19</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">One local conversation loop</h1><p class="stage-kicker">Listen again after the answer finishes.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Listen</strong><small>VAD waits for speech</small></div></li><li><span class="step-num">2</span><div><strong>Pause</strong><small>Send one speech segment</small></div></li><li><span class="step-num">3</span><div><strong>Answer</strong><small>STT, Python agent, then TTS</small></div></li><li><span class="step-num">4</span><div><strong>Listen again</strong><small>Playback ended</small></div></li></ol><p>The screen shows the recognized question and the answer. There is no typing box.</p><div class="callout co-note">This simple version waits for a complete answer audio file. Simpler code does not promise an instant response.</div></div></div></div></div></section>
+<section class="slide" id="slide-20" data-part="2" data-title="One Live session, two connections" aria-label="Slide 20: One Live session, two connections">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">20</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">One Live session, two connections</h1><p class="stage-kicker">Both connections join the same OpenAI session.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="lanes"><div><h3>Connection 1 · WebRTC</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Browser + OpenAI SDK</strong><small>Microphone and speaker</small></div></li><li><span class="step-num">2</span><div><strong>OpenAI Live</strong><small>Audio in both directions</small></div></li></ol></div><div><h3>Connection 2 · WebSocket</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Python</strong><small>Private agent and tools</small></div></li><li><span class="step-num">2</span><div><strong>Same OpenAI session</strong><small>Events in; results out</small></div></li></ol></div></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live-connection.js · official OpenAI SDK</span><span class="cb-lang">JavaScript</span></div><pre class="cb-body"><code>import { OpenAILiveWebRTC } from &#x27;openai/live/webrtc&#x27;;
+const live = new OpenAILiveWebRTC();</code></pre></div><p>The SDK handles the connection setup and incoming events. Our app supplies the microphone, audio playback, and <code class="inl">exchangeSdp</code> callback to our backend.</p><div class="callout co-note"><code class="inl">live.connect</code> opens the connection. <code class="inl">live.onEvent</code> receives captions and session events. Audio goes directly to OpenAI. Python keeps the real API key.</div></div></div></div></div></section>
+<section class="slide" id="slide-21" data-part="2" data-title="Python connects once" aria-label="Slide 21: Python connects once">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">21</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">Python connects once</h1><p class="stage-kicker">Create the Live session, then attach the backend listener.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual travel-planner/backend/app/shared/live.py · delegation setting</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>&#x27;delegation&#x27;: {&#x27;type&#x27;: &#x27;client&#x27;}, &#x27;wake_policy&#x27;: {&#x27;type&#x27;: &#x27;speech&#x27;},</code></pre></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live.py · second connection</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>socket = await connect(f&quot;wss://api.openai.com/v1/live/sessions/{session[&#x27;session&#x27;][&#x27;id&#x27;]}/attach&quot;,
+                       additional_headers=headers)</code></pre></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live.py · start the listener once</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>asyncio.create_task(answer_questions(socket))</code></pre></div><p>The prompt asks Live to delegate travel and document questions. The model decides when it needs backend help.</p></div></div></div></div></section>
+<section class="slide" id="slide-22" data-part="2" data-title="The listener waits for events" aria-label="Slide 22: The listener waits for events">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">22</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The listener waits for events</h1><p class="stage-kicker">Waiting for an event does not call the agent.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live.py · receive messages and collect words</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>async for message in socket:
+    event = json.loads(message)
+    if event[&#x27;type&#x27;] == &#x27;session.closed&#x27;:
+        return
+    if event[&#x27;type&#x27;] == &#x27;session.input_transcript.delta&#x27;:
+        question += event[&#x27;delta&#x27;]</code></pre></div><ol class="number-flow"><li><span class="step-num">1</span><div><strong>OpenAI</strong><small>Emits a named event</small></div></li><li><span class="step-num">2</span><div><strong>WebSocket</strong><small>Delivers JSON to Python</small></div></li><li><span class="step-num">3</span><div><strong>Our if statement</strong><small>Checks the event type</small></div></li></ol><p>OpenAI defines the event names. <code class="inl">asyncio</code> is part of Python’s standard library.</p></div></div></div></div></section>
+<section class="slide" id="slide-23" data-part="2" data-title="The agent runs on delegation" aria-label="Slide 23: The agent runs on delegation">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">23</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">The agent runs on delegation</h1><p class="stage-kicker">OpenAI sends an event. Python calls our function.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live.py · only inside session.delegation.created</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>payload = ChatRequest(message=question, history=history[-10:], voice=True)
+result = await asyncio.to_thread(chat, payload)
+answer = result[&#x27;answer&#x27;]</code></pre></div><div class="codeblock"><div class="cb-head"><span class="cb-t">Actual live.py · send the result back</span><span class="cb-lang">Python</span></div><pre class="cb-body"><code>await socket.send(json.dumps({&#x27;type&#x27;: &#x27;session.commentary.append&#x27;,
+    &#x27;delegation_id&#x27;: event[&#x27;delegation&#x27;][&#x27;id&#x27;], &#x27;content&#x27;: answer}))</code></pre></div><p>The delegation event identifies the request. The question text comes from the earlier transcript events.</p><div class="callout co-note">The Live API does not HTTP-call our backend. Our Python listener receives the event and calls the existing guarded <code class="inl">main.chat</code> function.</div></div></div></div></div></section>
+<section class="slide" id="slide-24" data-part="2" data-title="A greeting and a travel lookup" aria-label="Slide 24: A greeting and a travel lookup">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">24</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">A greeting and a travel lookup</h1><p class="stage-kicker">Live does not need the backend for every spoken word.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><div class="lanes"><div><h3>“Hello”</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>You speak</strong><small>WebRTC audio</small></div></li><li><span class="step-num">2</span><div><strong>OpenAI Live</strong><small>Answers directly</small></div></li><li><span class="step-num">3</span><div><strong>You hear</strong><small>Native spoken reply</small></div></li></ol></div><div><h3>“Find a flight”</h3><ol class="number-flow vertical"><li><span class="step-num">1</span><div><strong>Live delegates</strong><small>A delegation event arrives</small></div></li><li><span class="step-num">2</span><div><strong>Existing travel agent</strong><small>Uses its tools</small></div></li><li><span class="step-num">3</span><div><strong>Live speaks</strong><small>Uses the returned facts</small></div></li></ol></div></div><p>The Python listener starts once. The agent runs when a delegation arrives.</p><details class="notes"><summary>Teacher note</summary><p>This classroom listener handles one backend question at a time. The native Live model can keep the spoken conversation going while Python works.</p></details></div></div></div></div></section>
+<section class="slide" id="slide-25" data-part="2" data-title="Classroom comparison" aria-label="Slide 25: Classroom comparison">
+<div class="container"><div class="stage"><div class="stage-header"><div class="stage-num-big">25</div><div><div class="part-label">Part 2 · Follow the code</div><h1 class="stage-title">Classroom comparison</h1><p class="stage-kicker">Use a short question and explain each step.</p></div></div>
+<div class="body-wrap"><div></div><div class="prose"><ol class="number-flow"><li><span class="step-num">1</span><div><strong>Local demo</strong><small>Show VAD, STT, agent, and TTS</small></div></li><li><span class="step-num">2</span><div><strong>Live demo</strong><small>Show WebRTC and backend delegation</small></div></li><li><span class="step-num">3</span><div><strong>Compare</strong><small>Time the first useful spoken answer</small></div></li></ol><p>A short pause is only one part of the wait. Model work, tool calls, the network, and audio generation also take time.</p><details class="notes"><summary>Source code and references</summary><p><a href="../customer-support/frontend/src/App.jsx" target="_blank" rel="noopener">Local React app</a> · <a href="../customer-support/backend/main.py" target="_blank" rel="noopener">Local Python agent</a> · <a href="../travel-planner/frontend/src/live-connection.js" target="_blank" rel="noopener">Live browser SDK connection</a> · <a href="../travel-planner/backend/app/shared/live.py" target="_blank" rel="noopener">Live Python listener</a></p><p><a href="https://github.com/ricky0123/vad" target="_blank" rel="noopener">VAD package</a> · <a href="https://github.com/openai/openai-node" target="_blank" rel="noopener">OpenAI JavaScript SDK</a> · <a href="https://github.com/Neywa-Labs/mlx-audio" target="_blank" rel="noopener">MLX Audio</a></p><p><a href="https://github.com/openai/openai-node/blob/main/docs/webrtc.md" target="_blank" rel="noopener">Official OpenAI WebRTC SDK guide</a> · <a href="https://developers.openai.com/api/docs/guides/voice-webrtc?api=live" target="_blank" rel="noopener">OpenAI Live WebRTC</a> · <a href="https://developers.openai.com/api/docs/guides/voice-server-controls?api=live" target="_blank" rel="noopener">Server-side attachment</a> · <a href="https://developers.openai.com/api/docs/guides/live-delegation" target="_blank" rel="noopener">Delegation</a></p></details></div></div></div></div></section>
+</main><footer class="foot">Generative &amp; Agentic AI Development · Boston Institute of Analytics</footer><script>
+const slides=[...document.querySelectorAll('.slide')], menu=document.getElementById('dropMenu'),drop=document.getElementById('chDrop'),toggle=document.getElementById('chDropBtn');let cur=0;
+const parts={"1": "Part 1 \u00b7 Understand the ideas", "2": "Part 2 \u00b7 Follow the code"};
+let lastPart=null;
+slides.forEach((s,i)=>{if(s.dataset.part!==lastPart){const label=document.createElement('div');label.className='part';label.textContent=parts[s.dataset.part];menu.append(label);lastPart=s.dataset.part;}const a=document.createElement('a');a.href='#slide-'+(i+1);a.innerHTML='<span class="dn">'+String(i+1).padStart(2,'0')+'</span><span class="dt"></span>';a.querySelector('.dt').textContent=s.dataset.title;a.dataset.index=i;a.onclick=e=>{e.preventDefault();go(i)};menu.append(a)});
+function go(i){if(i<0||i>=slides.length)return;slides[cur].classList.remove('active');slides[cur].setAttribute('aria-hidden','true');cur=i;slides[cur].classList.add('active');slides[cur].setAttribute('aria-hidden','false');menu.querySelectorAll('a').forEach(a=>{const active=Number(a.dataset.index)===i;a.classList.toggle('cur',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('btnPrev').disabled=i===0;document.getElementById('btnNext').disabled=i===slides.length-1;document.getElementById('railFill').style.width=((i+1)/slides.length*100)+'%';document.getElementById('slideCount').textContent=(i+1)+' / '+slides.length;drop.classList.remove('open');toggle.setAttribute('aria-expanded','false');history.replaceState(null,'','#slide-'+(i+1));document.title=slides[i].dataset.title+' · Speech interfaces teaching deck';window.scrollTo(0,0);}
+document.getElementById('btnPrev').onclick=()=>go(cur-1);document.getElementById('btnNext').onclick=()=>go(cur+1);document.getElementById('printDeck').onclick=()=>window.print();toggle.onclick=e=>{e.stopPropagation();drop.classList.toggle('open');toggle.setAttribute('aria-expanded',String(drop.classList.contains('open')))};document.addEventListener('click',e=>{if(!drop.contains(e.target)){drop.classList.remove('open');toggle.setAttribute('aria-expanded','false')}});
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){drop.classList.remove('open');toggle.setAttribute('aria-expanded','false');return;}if(['BUTTON','A','SUMMARY'].includes(e.target.tagName)&&e.key===' ')return;if(['ArrowRight','ArrowLeft',' ','Home','End'].includes(e.key)){e.preventDefault();go(e.key==='Home'?0:e.key==='End'?slides.length-1:cur+(e.key==='ArrowLeft'?-1:1))}});
+slides.forEach(s=>s.setAttribute('aria-hidden',s.classList.contains('active')?'false':'true'));const initial=Number(location.hash.replace('#slide-',''))-1;go(Number.isInteger(initial)&&initial>=0&&initial<slides.length?initial:0);
+window.addEventListener('load',()=>window.scrollTo(0,0));
+</script></body></html>
