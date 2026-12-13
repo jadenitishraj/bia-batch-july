@@ -1,23 +1,29 @@
 import { OpenAILiveWebRTC } from 'openai/live/webrtc';
 
 // The SDK handles the peer connection, SDP negotiation, and incoming events.
-export function createLiveConnection(onEvent, onError) {
+export function createLiveConnection(onEvent, onError, onAudio) {
   const live = new OpenAILiveWebRTC();
   const audio = new Audio();
   let microphone;
+  let stopAnimation;
   let stopped = false;
   let closing = false;
   let sessionTimer;
   let closeTimer;
 
+  function stopPlayback() {
+    audio.pause();
+    audio.srcObject = null;
+    stopAnimation?.();
+    stopAnimation = null;
+  }
   function cleanup() {
     if (stopped) return;
     stopped = true;
     clearTimeout(sessionTimer);
     clearTimeout(closeTimer);
     microphone?.getTracks().forEach(track => track.stop());
-    audio.pause();
-    audio.srcObject = null;
+    stopPlayback();
     live.close();
   }
   function fail(error) {
@@ -29,7 +35,7 @@ export function createLiveConnection(onEvent, onError) {
     if (stopped || closing) return;
     closing = true;
     microphone?.getTracks().forEach(track => track.stop());
-    audio.pause();
+    stopPlayback();
     if (live.state !== 'connected') { cleanup(); return; }
     live.send({ type: 'session.close' });
     closeTimer = setTimeout(() => { cleanup(); onEvent({ type: 'app.closed' }); }, 15000);
@@ -46,8 +52,10 @@ export function createLiveConnection(onEvent, onError) {
   });
   live.peerConnection.addEventListener('track', event => {
     if (stopped || closing) return;
+    stopPlayback();
     audio.srcObject = new MediaStream([event.track]);
     audio.play().catch(() => fail(new Error('Click Start again to allow audio playback.')));
+    stopAnimation = onAudio(audio.srcObject);
   });
 
   async function connect() {

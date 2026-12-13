@@ -85,3 +85,27 @@ test('Stop during a microphone prompt releases a late permission grant', async (
   await expect.poll(() => page.evaluate(() => window.liveTracksStopped)).toBe(1);
   expect(sessions).toBe(0);
 });
+
+test('the avatar follows the incoming sound and resets on stop', async ({ page }) => {
+  await start(page);
+  const mouth = page.locator('.live-mouth');
+  await expect(mouth).toBeVisible();
+  // Feed a tone into the assistant track, without using an API key or a real microphone.
+  await page.evaluate(() => {
+    const context = new AudioContext();
+    const output = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    tone.connect(output);
+    tone.start();
+    window.testTone = tone;
+    const track = output.stream.getAudioTracks()[0];
+    window.livePeer.dispatchEvent(Object.assign(new Event('track'), { track }));
+  });
+  const height = () => mouth.evaluate(el => parseFloat(el.style.transform.slice(7)));
+  await expect.poll(height).toBeGreaterThan(0.5);
+  await page.evaluate(() => window.testTone.stop());
+  await expect.poll(height).toBe(0.25);
+  await page.getByRole('button', { name: 'End OpenAI Live conversation' }).click();
+  expect(await mouth.evaluate(el => el.style.transform)).toBe('');
+  await page.evaluate(() => window.testTone.context.close());
+});
