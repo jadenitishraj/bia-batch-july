@@ -26,6 +26,14 @@ microphone input, speaker output, and the backend exchange callback.
 `live-events.js` displays captions. The browser never calls `/api/chat` for
 Live work. Python owns agent calls. Local models belong only to Customer Support.
 
+## How the mouth moves
+
+Tap the face to start or stop. In `live-connection.js` the assistant's incoming
+audio goes to the speakers and to `animateMouth` in `live-avatar.js`. Each frame,
+the browser measures the sound and stretches the smile vertically. Silence
+returns it to a small smile. The microphone never drives the mouth. This uses
+the existing Live audio, with no additional model or speech request.
+
 ## Run
 
 Start the app backend on 8002 and frontend on 5174 as described in the README.
@@ -49,7 +57,7 @@ exchanges as agent context. It preserves the existing chat input/output checks.
 
 This small example deliberately omits replay recovery, correction cancellation,
 reconnects, and a separate server-shutdown manager. It does not demonstrate those
-production features. Stop the orb to end the provider session; the browser also
+production features. Tap the avatar again to end the provider session. The browser also
 sends close when hidden, when leaving the panel, or after five minutes. Python's
 listener releases its socket after five minutes or when the session ends.
 Native OpenAI audio is not buffered through the text agent's output validator.
